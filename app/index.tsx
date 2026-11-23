@@ -1,162 +1,200 @@
-import { AudioPlayer, createAudioPlayer } from "expo-audio";
-import * as Location from "expo-location";
-import { useEffect, useRef, useState } from "react";
+import { useAudioPlayer } from "expo-audio";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   Image,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 
-export default function PantallaPrincipal() {
-  const [buscando, setBuscando] = useState(false);
-  const [tiempo, setTiempo] = useState(60);
-  const timerRef = useRef<any>(null);
-  const sonidoRef = useRef<AudioPlayer | null>(null);
+export default function Index() {
+  const router = useRouter();
+  const [pantalla, setPantalla] = useState("principal");
+  const [puntoVisible, setPuntoVisible] = useState(true);
+  const [patron, setPatron] = useState<number[]>([]);
+  const [clave, setClave] = useState("");
 
-  const sonar = async (archivo: any) => {
-    try {
-      if (sonidoRef.current) {
-        sonidoRef.current.pause();
-        sonidoRef.current.remove();
-      }
-      const player = createAudioPlayer(archivo);
-      sonidoRef.current = player;
-      player.play();
-    } catch (e) {
-      console.log("Error audio", e);
-    }
-  };
+  // TU PATRON DE VERDAD, FELIX - CAMBIALO AQUI
+  const patronCorrecto = [3, 1, 4, 6, 9, 7];
 
-  const conseguir = () => {
-    // TU VOZ DE VERDAD - MIENTRAS ESPERAS DIVIERTETE CON OLJIER
-    sonar(require("../assets/mientras.mp3"));
-    setBuscando(true);
-    setTiempo(60);
-    if (timerRef.current) clearInterval(timerRef.current);
+  // TU CONTRASEÑA COMPLEJA DE VERDAD, FELIX - CAMBIALA AQUI
+  const claveCorrecta = "Ad-K6cx8kmRBw3b";
 
-    timerRef.current = setInterval(() => {
-      setTiempo((s) => {
-        // CUANDO FALTA 1 MINUTO - A UN MINUTO DE LLEGAR
-        if (s === 60) {
-          // no hacemos nada, ya sonó mientras
-        }
-        if (s === 15) {
-          sonar(require("../assets/unminuto.mp3"));
-        }
-        if (s <= 1) {
-          clearInterval(timerRef.current);
-          setBuscando(false);
-          // CUANDO LLEGÓ - LLEGASTE
-          sonar(require("../assets/llegaste.mp3"));
-          return 60;
-        }
-        return s - 1;
-      });
-    }, 1000);
-  };
-
-  const pararTodo = async () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (sonidoRef.current) {
-      sonidoRef.current.pause();
-      sonidoRef.current.remove();
-      sonidoRef.current = null;
-    }
-    // SI DEMORA - NO DEMORES
-    sonar(require("../assets/nodemores.mp3"));
-    setBuscando(false);
-    setTiempo(60);
-  };
-
+  const player = useAudioPlayer(require("../assets/allhereinicio.mp3"));
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [buscando]);
+    const sonar = setTimeout(() => {
+      player.volume = 1;
+      player.seekTo(0);
+      player.play();
+    }, 500);
+    return () => clearTimeout(sonar);
+  }, [player]);
 
-  const pedirPermiso = async () => {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permiso", "Necesitamos tu ubicación para buscar tu AllHere");
-      return;
-    }
-    conseguir();
+  const tocarPunto = () => {
+    setPuntoVisible(false);
+    setPantalla("patron");
   };
 
-  return (
-    <View style={styles.contenedor}>
-      {/* TU LOGO AZUL COMPLETO */}
-      <Image
-        source={require("../assets/images/allhere.jpg")}
-        style={styles.logoGrande}
-      />
-      <Text style={styles.subtitulo}>¿A dónde vamos hoy?</Text>
+  const tocarPuntoPatron = (num: number) => {
+    if (!patron.includes(num)) {
+      const nuevo = [...patron, num];
+      setPatron(nuevo);
+      if (nuevo.length === patronCorrecto.length) {
+        if (JSON.stringify(nuevo) === JSON.stringify(patronCorrecto)) {
+          setPatron([]);
+          setPantalla("clave");
+        } else {
+          setPatron([]);
+          setPantalla("principal");
+        }
+      }
+    }
+  };
 
-      {!buscando ? (
-        <TouchableOpacity style={styles.botonCarro} onPress={pedirPermiso}>
-          <Text style={styles.textoBoton}>CONSEGUIR ALLHERE</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.buscandoBox}>
-          <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.buscandoTexto}>Buscando tu AllHere...</Text>
-          <Text style={styles.tiempo}>{tiempo}s</Text>
-          <Text style={styles.oljier}>
-            Mientras esperas diviértete con Oljier Games
-          </Text>
-          <TouchableOpacity onPress={pararTodo} style={styles.cancelar}>
-            <Text style={styles.cancelarTexto}>Cancelar</Text>
-          </TouchableOpacity>
+  const verificarClave = () => {
+    if (clave === claveCorrecta) {
+      router.push("/admin");
+    } else {
+      setClave("");
+      setPantalla("principal");
+    }
+  };
+
+  // PANTALLA PATRON
+  if (pantalla === "patron") {
+    return (
+      <View style={styles.fondo}>
+        <Text style={styles.textoBlanco}>Dibuja tu patrón, Félix</Text>
+        <View style={styles.grid}>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
+            <TouchableOpacity
+              key={num}
+              onPress={() => tocarPuntoPatron(num)}
+              style={[
+                styles.punto,
+                patron.includes(num) && { backgroundColor: "#FFD700" },
+              ]}
+            />
+          ))}
         </View>
-      )}
+        <TouchableOpacity onPress={() => setPatron([])}>
+          <Text style={styles.textoGris}>Borrar</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // PANTALLA CLAVE - EN BLANCO, SIN ASTERISCOS
+  if (pantalla === "clave") {
+    return (
+      <View style={styles.fondo}>
+        <TextInput
+          value={clave}
+          onChangeText={setClave}
+          secureTextEntry={false}
+          style={styles.input}
+          placeholder=""
+          autoFocus
+        />
+        <TouchableOpacity onPress={verificarClave} style={styles.botonAmarillo}>
+          <Text style={{ color: "#000", fontWeight: "bold" }}>Ingresar</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // PANTALLA PRINCIPAL
+  return (
+    <View style={styles.fondo}>
+      <Image
+        source={require("../assets/logo_allhere.jpg")}
+        style={styles.logo}
+        resizeMode="contain"
+      />
+      <View style={styles.botonBloqueado}>
+        <Text style={styles.botonTitulo}>🔒 SOY USUARIO</Text>
+        <Text style={styles.botonSub}>Próximamente</Text>
+      </View>
+      <View style={styles.botonBloqueado}>
+        <Text style={styles.botonTitulo}>🔒 SOY CONDUCTOR</Text>
+        <Text style={styles.botonSub}>Próximamente</Text>
+      </View>
+      <View style={{ flex: 1 }} />
+      <TouchableOpacity onPress={tocarPunto} style={styles.zonaPunto}>
+        {puntoVisible && <View style={styles.puntitoAzul} />}
+      </TouchableOpacity>
+      <Text style={styles.version}>v1.2.0</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: {
+  fondo: {
     flex: 1,
-    backgroundColor: "#000",
+    backgroundColor: "#0A1A3A",
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
   },
-  logoGrande: {
-    width: 230,
-    height: 230,
-    borderRadius: 25,
-    resizeMode: "contain",
-    marginBottom: 10,
-  },
-  subtitulo: { fontSize: 20, color: "#FFF", marginBottom: 30 },
-  botonCarro: {
-    backgroundColor: "#007AFF",
+  logo: { width: 220, height: 120, marginTop: 60, marginBottom: 40 },
+  botonBloqueado: {
     width: "100%",
-    padding: 20,
-    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    padding: 18,
+    borderRadius: 15,
+    marginBottom: 16,
+  },
+  botonTitulo: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  botonSub: { color: "rgba(255,255,255,0.5)" },
+  zonaPunto: {
+    width: 50,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  puntitoAzul: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#1E3A8A",
+  },
+  version: {
+    color: "rgba(255,255,255,0.3)",
+    fontSize: 12,
+    marginBottom: 20,
+    marginTop: 5,
+  },
+  textoBlanco: { color: "#fff", fontSize: 18, marginBottom: 30 },
+  textoGris: { color: "rgba(255,255,255,0.5)", marginTop: 20 },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    width: 240,
+    justifyContent: "center",
+  },
+  punto: {
+    width: 55,
+    height: 55,
+    borderRadius: 30,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    margin: 12,
+  },
+  input: {
+    width: "100%",
+    backgroundColor: "#fff",
+    padding: 15,
+    borderRadius: 10,
+    fontSize: 16,
+  },
+  botonAmarillo: {
+    backgroundColor: "#FFD700",
+    padding: 15,
+    borderRadius: 10,
+    marginTop: 20,
+    width: "100%",
     alignItems: "center",
   },
-  textoBoton: { fontSize: 18, fontWeight: "bold", color: "#FFF" },
-  buscandoBox: { alignItems: "center", width: "100%" },
-  buscandoTexto: { color: "#FFF", fontSize: 20, marginTop: 20 },
-  tiempo: { color: "#007AFF", fontSize: 42, fontWeight: "bold", marginTop: 10 },
-  oljier: {
-    color: "#FFF",
-    fontSize: 16,
-    textAlign: "center",
-    marginTop: 25,
-    paddingHorizontal: 20,
-  },
-  cancelar: {
-    marginTop: 25,
-    padding: 12,
-    backgroundColor: "#333",
-    borderRadius: 10,
-    paddingHorizontal: 30,
-  },
-  cancelarTexto: { color: "#FFF", fontSize: 16 },
 });
