@@ -1,36 +1,22 @@
 {
   "expo": {
-    "name": "AllHere",
+    "name": "AllHere Pro",
     "slug": "allhere-limpio",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/images/allhere.png",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/images/allhere.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0A0F2E"
     },
-    "assetBundlePatterns": ["**/*"],
-    "ios": {
-      "supportsTablet": true
-    },
+    "ios": { "icon": "./assets/images/allhere.png" },
     "android": {
-      "package": "com.allhere.app"
-    },
-    "extra": {
-      "eas": {
-        "projectId": "68d1c4c8-076a-4f73-9252-251ac8090656"
+      "package": "com.felix.allhere",
+      "icon": "./assets/images/allhere.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/allhere.png",
+        "backgroundColor": "#0A0F2E"
       }
-    },
-    "updates": {
-      "enabled": false
-    },
-    "plugins": [
-      "expo-audio",
-      "expo-router",
-      "expo-splash-screen",
-      "expo-status-bar",
-      "expo-web-browser"
-    ]
+    }
   }
 }
