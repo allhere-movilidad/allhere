@@ -6,19 +6,41 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "scheme": "allhere-movilidad",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.felix.allhere",
+      "config": {
+        "googleMapsApiKey": "PON_AQUI_TU_API_KEY"
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Allhere necesita tu ubicación para mostrar tu punto en el mapa en vivo y buscar tu conductor cerca.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allhere necesita tu ubicación para mostrar tu punto en el mapa en vivo."
+      }
     },
     "android": {
+      "package": "com.felix.allhere",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "config": {
+        "googleMapsApiKey": "AIzaSyA1234567890abcdefghij"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-location", "expo-speech", "expo-av"],
+    "extra": {
+      "eas": {
+        "projectId": "tu-project-id-si-tienes"
+      }
     }
   }
 }
