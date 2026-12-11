@@ -1,12 +1,13 @@
-import * as Location from "expo-location";
-import { useEffect, useRef, useState } from "react";
+import { useAudioPlayer } from "expo-audio";
+import { useEffect, useState } from "react";
 import {
   Alert,
+  Image,
+  Keyboard,
   KeyboardAvoidingView,
-  Modal,
+  Linking,
   Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -15,1212 +16,2353 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-const CIUDADES = [
-  { nombre: "Lima", lat: -12.0464, lon: -77.0428 },
-  { nombre: "Arequipa", lat: -16.409, lon: -71.5375 },
-  { nombre: "Cusco", lat: -13.5319, lon: -71.9675 },
-  { nombre: "Trujillo", lat: -8.1116, lon: -79.0299 },
-  { nombre: "Chiclayo", lat: -6.7714, lon: -79.8409 },
-  { nombre: "Piura", lat: -5.1945, lon: -80.6328 },
-  { nombre: "Iquitos", lat: -3.7491, lon: -73.2538 },
-  { nombre: "Huancayo", lat: -12.0651, lon: -75.2049 },
-  { nombre: "Tacna", lat: -18.0147, lon: -70.2489 },
-  { nombre: "Puno", lat: -15.8422, lon: -70.0193 },
-  { nombre: "Cajamarca", lat: -7.1638, lon: -78.5 },
-  { nombre: "Madrid, España", lat: 40.4168, lon: -3.7038 },
-  { nombre: "Ciudad de Mexico, Mexico", lat: 19.4326, lon: -99.1332 },
-  { nombre: "Bogota, Colombia", lat: 4.7109, lon: -74.0721 },
-  { nombre: "Buenos Aires, Argentina", lat: -34.6037, lon: -58.3816 },
-  { nombre: "Santiago, Chile", lat: -33.4489, lon: -70.6693 },
-  { nombre: "Paris, Francia", lat: 48.8566, lon: 2.3522 },
+const LABERINTO = [
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  [1, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  [1, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+  [1, 0, 1, 0, 0, 0, 0, 1, 0, 1],
+  [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
 
-// DISTRITOS - GENERICO PARA CUALQUIER CALLE: SI NO ENCUENTRA LA CALLE, USA EL DISTRITO
-const DISTRITOS = [
-  { nombre: "miraflores", ciudad: "Arequipa", lat: -16.395, lon: -71.525 },
-  { nombre: "yanahuara", ciudad: "Arequipa", lat: -16.39, lon: -71.54 },
-  { nombre: "cayma", ciudad: "Arequipa", lat: -16.375, lon: -71.54 },
-  { nombre: "cerro colorado", ciudad: "Arequipa", lat: -16.36, lon: -71.55 },
-  { nombre: "alto selva alegre", ciudad: "Arequipa", lat: -16.37, lon: -71.52 },
-  { nombre: "selva alegre", ciudad: "Arequipa", lat: -16.37, lon: -71.52 },
-  {
-    nombre: "jose luis bustamante",
-    ciudad: "Arequipa",
-    lat: -16.42,
-    lon: -71.53,
-  },
-  { nombre: "paucarpata", ciudad: "Arequipa", lat: -16.42, lon: -71.51 },
-  { nombre: "socabaya", ciudad: "Arequipa", lat: -16.44, lon: -71.52 },
-  { nombre: "hunter", ciudad: "Arequipa", lat: -16.43, lon: -71.55 },
-  { nombre: "sachaca", ciudad: "Arequipa", lat: -16.42, lon: -71.56 },
-  { nombre: "cercado", ciudad: "Arequipa", lat: -16.3989, lon: -71.5364 },
-  { nombre: "miraflores", ciudad: "Lima", lat: -12.1215, lon: -77.0305 },
-  { nombre: "surco", ciudad: "Lima", lat: -12.13, lon: -76.99 },
-  { nombre: "la molina", ciudad: "Lima", lat: -12.0772, lon: -76.9234 },
-  { nombre: "san borja", ciudad: "Lima", lat: -12.1, lon: -77.0 },
-  { nombre: "san isidro", ciudad: "Lima", lat: -12.09, lon: -77.03 },
-  { nombre: "ate", ciudad: "Lima", lat: -12.028, lon: -76.92 },
-  { nombre: "san martin de porres", ciudad: "Lima", lat: -12.02, lon: -77.08 },
-  { nombre: "san miguel", ciudad: "Lima", lat: -12.069, lon: -77.079 },
-  { nombre: "chorrillos", ciudad: "Lima", lat: -12.17, lon: -77.02 },
+const PESTANAS = [
+  { id: "mapa", titulo: "🗺️ Mapa" },
+  { id: "pedir", titulo: "🚕 Pedir Taxi" },
+  { id: "ciudades", titulo: "🏙️ Ciudades" },
+  { id: "agenda", titulo: "📅 Agenda Turística" },
+  { id: "monedero", titulo: "💰 Monedero" },
+  { id: "apps", titulo: "📱 Apps Taxi" },
+  { id: "perfil", titulo: "👤 Perfil" },
+  { id: "juego", titulo: "🎮 Juego" },
 ];
 
-// ATAJOS - SOLO PARA QUE SALGAN MAS RAPIDO, NO ES LA LISTA COMPLETA. LO QUE MANDA ES EL BUSCADOR DE INTERNET
-const ATAJOS = [
+const CIUDADES_ALLHERE = [
+  { id: "universitaria", nombre: "🎓 Universitaria" },
+  { id: "salud", nombre: "🏥 Salud" },
+  { id: "hospedaje", nombre: "🏨 Hospedaje" },
+  { id: "gourmet", nombre: "🍽️ Gourmet" },
+  { id: "turismo", nombre: "🏖️ Turismo" },
+  { id: "campestre", nombre: "🌿 Campestre" },
+  { id: "teatros", nombre: "🎭 Teatros" },
+];
+
+const UNIVERSIDADES_ANEXOS = [
   {
-    nombre: "Ucal",
-    detalle: "La Molina, Lima",
-    ciudad: "Lima",
-    lat: -12.0772,
-    lon: -76.9234,
+    nombre: "UCV - César Vallejo",
+    total: 4,
+    desc: "4 anexos en Lima",
+    anexos: [
+      {
+        nombre: "UCV Lima Norte",
+        direccion: "Av. Alfredo Mendiola 6232, Los Olivos",
+        lat: -11.9892,
+        lng: -77.0818,
+      },
+      {
+        nombre: "UCV Lima Este - San Juan de Lurigancho",
+        direccion: "Av. Próceres de la Independencia 1981, SJL",
+        lat: -12.0295,
+        lng: -77.0115,
+      },
+      {
+        nombre: "UCV Ate",
+        direccion: "Carretera Central Km 8.2, Ate",
+        lat: -12.0265,
+        lng: -76.9255,
+      },
+      {
+        nombre: "UCV Callao",
+        direccion: "Av. Argentina 1795, Callao",
+        lat: -12.0485,
+        lng: -77.1155,
+      },
+    ],
   },
   {
-    nombre: "Universidad de Lima",
-    detalle: "Surco, Lima",
-    ciudad: "Lima",
-    lat: -12.0845,
-    lon: -76.9716,
+    nombre: "UTP - Universidad Tecnológica del Perú",
+    total: 4,
+    desc: "4 anexos en Lima",
+    anexos: [
+      {
+        nombre: "UTP Lima Centro",
+        direccion: "Av. Arequipa 265, Cercado de Lima",
+        lat: -12.0605,
+        lng: -77.0375,
+      },
+      {
+        nombre: "UTP Lima Norte - Los Olivos",
+        direccion: "Av. Alfredo Mendiola 6377, Los Olivos",
+        lat: -11.9855,
+        lng: -77.0825,
+      },
+      {
+        nombre: "UTP Lima Sur - Villa El Salvador",
+        direccion: "Av. Pachacútec 2850, Villa El Salvador",
+        lat: -12.2155,
+        lng: -76.9375,
+      },
+      {
+        nombre: "UTP Ate",
+        direccion: "Av. Nicolás Ayllón 3720, Ate",
+        lat: -12.0455,
+        lng: -76.9555,
+      },
+    ],
   },
   {
-    nombre: "Coliseo Arequipa",
-    detalle: "Av Independencia, Arequipa",
-    ciudad: "Arequipa",
-    lat: -16.4015,
-    lon: -71.537,
+    nombre: "UPC - Universidad Peruana de Ciencias Aplicadas",
+    total: 4,
+    desc: "4 anexos en Lima",
+    anexos: [
+      {
+        nombre: "UPC Monterrico",
+        direccion: "Av. Primavera 2390, Santiago de Surco",
+        lat: -12.1055,
+        lng: -76.9645,
+      },
+      {
+        nombre: "UPC San Isidro",
+        direccion: "Av. Salaverry 2255, San Isidro",
+        lat: -12.0875,
+        lng: -77.0355,
+      },
+      {
+        nombre: "UPC Villa - Chorrillos",
+        direccion: "Av. Alameda San Marcos 11, Chorrillos",
+        lat: -12.1955,
+        lng: -77.0055,
+      },
+      {
+        nombre: "UPC San Miguel",
+        direccion: "Av. La Marina 2810, San Miguel",
+        lat: -12.0755,
+        lng: -77.0855,
+      },
+    ],
+  },
+  {
+    nombre: "USMP - Universidad San Martín de Porres",
+    total: 3,
+    desc: "3 anexos en Lima",
+    anexos: [
+      {
+        nombre: "USMP Santa Anita",
+        direccion: "Av. Las Calandrias 151, Santa Anita",
+        lat: -12.0435,
+        lng: -76.9655,
+      },
+      {
+        nombre: "USMP La Molina",
+        direccion: "Av. La Molina 1100, La Molina",
+        lat: -12.0755,
+        lng: -76.9255,
+      },
+      {
+        nombre: "USMP Chiclayo - Sede Lima Norte",
+        direccion: "Av. Tomás Valle 1200, Los Olivos",
+        lat: -11.9955,
+        lng: -77.0755,
+      },
+    ],
+  },
+  {
+    nombre: "UNMSM - San Marcos",
+    total: 2,
+    desc: "2 anexos en Lima",
+    anexos: [
+      {
+        nombre: "UNMSM Ciudad Universitaria",
+        direccion: "Av. Germán Amézaga s/n, Cercado de Lima",
+        lat: -12.0561,
+        lng: -77.0844,
+      },
+      {
+        nombre: "UNMSM San Fernando - Medicina",
+        direccion: "Av. Grau 755, Cercado de Lima",
+        lat: -12.0555,
+        lng: -77.0255,
+      },
+    ],
+  },
+  {
+    nombre: "PUCP - Pontificia Universidad Católica",
+    total: 1,
+    desc: "1 sede principal en Lima",
+    anexos: [
+      {
+        nombre: "PUCP San Miguel",
+        direccion: "Av. Universitaria 1801, San Miguel",
+        lat: -12.0692,
+        lng: -77.0789,
+      },
+    ],
+  },
+  {
+    nombre: "UNI - Universidad Nacional de Ingeniería",
+    total: 1,
+    desc: "1 sede principal en Lima",
+    anexos: [
+      {
+        nombre: "UNI Rímac",
+        direccion: "Av. Túpac Amaru 210, Rímac",
+        lat: -12.0238,
+        lng: -77.0482,
+      },
+    ],
+  },
+  {
+    nombre: "ULIMA - Universidad de Lima",
+    total: 1,
+    desc: "1 sede principal en Lima",
+    anexos: [
+      {
+        nombre: "ULIMA Monterrico",
+        direccion: "Av. Javier Prado Este 4600, Surco",
+        lat: -12.0855,
+        lng: -76.9755,
+      },
+    ],
   },
 ];
 
-const calcularKm = (a: any, b: any) => {
+const LUGARES = [
+  {
+    categoria: "Mercados",
+    ciudad: "universitaria",
+    nombre: "Mayorista Santa Anita",
+    direccion: "Santa Anita",
+    lat: -12.0415,
+    lng: -76.9685,
+    precio: 12.5,
+    km: "9.1",
+    minutos: 24,
+  },
+  {
+    categoria: "Mercados",
+    ciudad: "universitaria",
+    nombre: "Productores",
+    direccion: "La Victoria",
+    lat: -12.0662,
+    lng: -77.0155,
+    precio: 12.5,
+    km: "6.0",
+    minutos: 16,
+  },
+  {
+    categoria: "Mercados",
+    ciudad: "universitaria",
+    nombre: "Mercado Central",
+    direccion: "Av. Abancay, Cercado de Lima",
+    lat: -12.0488,
+    lng: -77.0335,
+    precio: 11,
+    km: "5.5",
+    minutos: 15,
+  },
+  {
+    categoria: "Hospitales",
+    ciudad: "salud",
+    nombre: "Hospital Rebagliati",
+    direccion: "Av. Edgardo Rebagliati 490, Jesús María",
+    lat: -12.0775,
+    lng: -77.0408,
+    precio: 12.5,
+    km: "5.1",
+    minutos: 14,
+  },
+  {
+    categoria: "Hospitales",
+    ciudad: "salud",
+    nombre: "Hospital Almenara",
+    direccion: "Av. Grau 800, La Victoria",
+    lat: -12.0585,
+    lng: -77.0235,
+    precio: 11.5,
+    km: "4.8",
+    minutos: 13,
+  },
+  {
+    categoria: "Hospitales",
+    ciudad: "salud",
+    nombre: "Hospital Dos de Mayo",
+    direccion: "Av. Grau 13, Cercado",
+    lat: -12.0568,
+    lng: -77.0302,
+    precio: 10,
+    km: "4.2",
+    minutos: 12,
+  },
+  {
+    categoria: "Gourmet",
+    ciudad: "gourmet",
+    nombre: "Central Restaurante",
+    direccion: "Av. Pedro de Osma 301, Barranco",
+    lat: -12.1504,
+    lng: -77.0215,
+    precio: 14,
+    km: "6.1",
+    minutos: 16,
+  },
+  {
+    categoria: "Gourmet",
+    ciudad: "gourmet",
+    nombre: "Maido Miraflores",
+    direccion: "Calle San Martín 399, Miraflores",
+    lat: -12.1218,
+    lng: -77.0295,
+    precio: 12,
+    km: "3.1",
+    minutos: 10,
+  },
+  {
+    categoria: "Turismo",
+    ciudad: "turismo",
+    nombre: "Parque Kennedy",
+    direccion: "Av. Diagonal, Miraflores",
+    lat: -12.1212,
+    lng: -77.0304,
+    precio: 10,
+    km: "2.8",
+    minutos: 9,
+  },
+  {
+    categoria: "Turismo",
+    ciudad: "turismo",
+    nombre: "Malecón Miraflores",
+    direccion: "Malecón de la Marina, Miraflores",
+    lat: -12.1265,
+    lng: -77.0345,
+    precio: 10.5,
+    km: "3.5",
+    minutos: 11,
+  },
+  {
+    categoria: "Turismo",
+    ciudad: "turismo",
+    nombre: "Plaza Mayor",
+    direccion: "Plaza Mayor, Cercado de Lima",
+    lat: -12.0464,
+    lng: -77.0428,
+    precio: 12,
+    km: "8.5",
+    minutos: 23,
+  },
+  {
+    categoria: "Campestre",
+    ciudad: "campestre",
+    nombre: "Parque de las Leyendas",
+    direccion: "Av. Parque de las Leyendas 580, San Miguel",
+    lat: -12.0731,
+    lng: -77.0868,
+    precio: 13,
+    km: "7.2",
+    minutos: 19,
+  },
+  {
+    categoria: "Zoológico",
+    ciudad: "campestre",
+    nombre: "Zoológico de Huachipa",
+    direccion: "Av. Las Torres s/n, Huachipa, Ate",
+    lat: -12.0155,
+    lng: -76.8855,
+    precio: 18,
+    km: "14.5",
+    minutos: 38,
+  },
+  {
+    categoria: "Hospedaje",
+    ciudad: "hospedaje",
+    nombre: "Hotel Sheraton Lima",
+    direccion: "Av. Paseo de la República 170, Cercado",
+    lat: -12.0555,
+    lng: -77.0355,
+    precio: 12,
+    km: "7.0",
+    minutos: 18,
+  },
+  {
+    categoria: "Hospedaje",
+    ciudad: "hospedaje",
+    nombre: "Hotel Hilton Miraflores",
+    direccion: "Av. 28 de Julio 151, Miraflores",
+    lat: -12.1205,
+    lng: -77.0281,
+    precio: 9,
+    km: "2.5",
+    minutos: 8,
+  },
+  {
+    categoria: "Teatros",
+    ciudad: "teatros",
+    nombre: "Teatro Municipal de Lima",
+    direccion: "Jr. Ica 377, Cercado de Lima",
+    lat: -12.0458,
+    lng: -77.0365,
+    precio: 11,
+    km: "7.5",
+    minutos: 20,
+  },
+  {
+    categoria: "Teatros",
+    ciudad: "teatros",
+    nombre: "Gran Teatro Nacional",
+    direccion: "Av. Javier Prado Este 2225, San Borja",
+    lat: -12.0875,
+    lng: -77.0025,
+    precio: 14,
+    km: "9.0",
+    minutos: 25,
+  },
+  {
+    categoria: "Teatros",
+    ciudad: "teatros",
+    nombre: "Teatro Segura",
+    direccion: "Jr. Huancavelica 265, Cercado de Lima",
+    lat: -12.0455,
+    lng: -77.0358,
+    precio: 11,
+    km: "7.4",
+    minutos: 19,
+  },
+  {
+    categoria: "Teatros",
+    ciudad: "teatros",
+    nombre: "Teatro Británico",
+    direccion: "Jr. Bellavista 531, Miraflores",
+    lat: -12.1208,
+    lng: -77.0308,
+    precio: 10,
+    km: "2.9",
+    minutos: 10,
+  },
+];
+
+const AGENDA_TURISTICA = [
+  {
+    id: 1,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Plaza Mayor (Plaza de Armas)",
+    desc: "El núcleo fundacional de Lima (1535), rodeado por el Palacio de Gobierno, la Municipalidad y balcones coloniales.",
+    direccion: "Plaza Mayor, Cercado de Lima",
+    lat: -12.0464,
+    lng: -77.0428,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 2,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Basílica Catedral de Lima",
+    desc: "Templo renacentista y barroco que resguarda los restos de Francisco Pizarro y un museo de arte sacro.",
+    direccion: "Plaza Mayor, Cercado de Lima",
+    lat: -12.0465,
+    lng: -77.0425,
+    horario: "Lun a Vie 9:00 - 17:00 • Sáb 10:00 - 13:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 3,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Palacio Arzobispal",
+    desc: "Edificio neocolonial célebre por sus detallados balcones de madera tallada frente a la plaza.",
+    direccion: "Plaza Mayor, Cercado de Lima",
+    lat: -12.0462,
+    lng: -77.0422,
+    horario: "Lun a Vie 9:00 - 17:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 4,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Palacio de Gobierno",
+    desc: "Sede del Poder Ejecutivo, conocido por su tradicional ceremonia de cambio de guardia al mediodía.",
+    direccion: "Plaza Mayor, Cercado de Lima",
+    lat: -12.0466,
+    lng: -77.0432,
+    horario: "Cambio de guardia 12:00 • Visitas guiadas Lun a Vie",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 5,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Basílica y Convento de San Francisco",
+    desc: "Conjunto colonial famoso por su biblioteca antigua y el recorrido por sus catacumbas subterráneas.",
+    direccion: "Jr. Ancash 348, Cercado de Lima",
+    lat: -12.0453,
+    lng: -77.0412,
+    horario: "Todos los días 9:00 - 17:45",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 6,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Plaza San Martín",
+    desc: "Espacio monumental inaugurado en 1921, rodeado de edificios blancos de estilo neocolonial y Beaux-Arts.",
+    direccion: "Av. Nicolás de Piérola, Cercado de Lima",
+    lat: -12.0515,
+    lng: -77.0345,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 7,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Jirón de la Unión",
+    desc: "Bulevar peatonal histórico que conecta la Plaza San Martín con la Plaza Mayor entre comercios, casonas e iglesias.",
+    direccion: "Jirón de la Unión, Cercado de Lima",
+    lat: -12.0485,
+    lng: -77.0385,
+    horario: "Abierto 24 horas • Peatonal",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 8,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Barrio Chino (Calle Capón)",
+    desc: "Centro de la comunidad tusán en Lima, ideal para recorrer sus arcos tradicionales y disfrutar de la gastronomía chifa.",
+    direccion: "Calle Capón, Cercado de Lima",
+    lat: -12.0525,
+    lng: -77.0315,
+    horario: "Todos los días 10:00 - 22:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 9,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Alameda Chabuca Granda",
+    desc: "Mirador cultural junto al río Rímac donde se venden postres típicos limeños y se presentan espectáculos callejeros.",
+    direccion: "Alameda Chabuca Granda, Cercado de Lima",
+    lat: -12.0438,
+    lng: -77.0425,
+    horario: "Todos los días 10:00 - 22:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 10,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Paseo de Aguas",
+    desc: "Paseo colonial del siglo XVIII en el Rímac, con arquerías de piedra y un largo espejo de agua.",
+    direccion: "Jr. Manco Cápac, Rímac",
+    lat: -12.0415,
+    lng: -77.0428,
+    horario: "Todos los días 9:00 - 18:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 11,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Alameda de los Descalzos",
+    desc: "Paseo arbolado de estilo francés en el Rímac, adornado con estatuas de mármol frente al convento.",
+    direccion: "Alameda de los Descalzos, Rímac",
+    lat: -12.0412,
+    lng: -77.0435,
+    horario: "Todos los días 8:00 - 18:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 12,
+    grupo: "Centro Histórico y Rímac",
+    nombre: "Cerro San Cristóbal",
+    desc: "Mirador natural que ofrece una vista panorámica de 360 grados de toda la capital.",
+    direccion: "Cerro San Cristóbal, Rímac",
+    lat: -12.0345,
+    lng: -77.0415,
+    horario: "Todos los días 9:00 - 17:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 13,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Malecón de Miraflores",
+    desc: "Extenso corredor de parques sobre los acantilados frente al Pacífico, ideal para caminar, bicicleta o ver el atardecer.",
+    direccion: "Malecón de la Marina, Miraflores",
+    lat: -12.1265,
+    lng: -77.0345,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 14,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Parque del Amor",
+    desc: "Alberga la escultura El Beso de Víctor Delfín y muros revestidos de mosaicos coloridos.",
+    direccion: "Malecón Cisneros, Miraflores",
+    lat: -12.1315,
+    lng: -77.0295,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 15,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Larcomar",
+    desc: "Centro comercial y gastronómico al aire libre incrustado en el acantilado con vista panorámica al mar.",
+    direccion: "Malecón de la Reserva 610, Miraflores",
+    lat: -12.1318,
+    lng: -77.0305,
+    horario: "Todos los días 10:00 - 22:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 16,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Parque Kennedy",
+    desc: "El punto más concurrido de Miraflores, rodeado de cafés, ferias de arte y conocido por los gatos que lo habitan.",
+    direccion: "Av. Diagonal, Miraflores",
+    lat: -12.1212,
+    lng: -77.0304,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 17,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Parque Antonio Raimondi",
+    desc: "Punto panorámico junto al Faro de la Marina desde donde despegan los vuelos en parapente sobre la Costa Verde.",
+    direccion: "Malecón Cisneros, Miraflores",
+    lat: -12.1335,
+    lng: -77.0285,
+    horario: "Todos los días 9:00 - 18:00 • Parapente 10:00 - 17:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 18,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Parque María Reiche",
+    desc: "Parque costero que rinde homenaje a la investigadora de las Líneas de Nazca mediante geoglifos hechos con flores.",
+    direccion: "Malecón de la Marina, Miraflores",
+    lat: -12.1255,
+    lng: -77.0325,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 19,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Puente de los Suspiros (Barranco)",
+    desc: "Ícono romántico del distrito bohemio, rodeado de casonas republicanas, bares y peñas criollas.",
+    direccion: "Jr. Ayacucho, Barranco",
+    lat: -12.1495,
+    lng: -77.0225,
+    horario: "Abierto 24 horas • Todos los días",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 20,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Bajada de Baños",
+    desc: "Sendero peatonal lleno de murales, buganvilias y galerías que desciende desde el Puente hasta las playas de Barranco.",
+    direccion: "Bajada de Baños, Barranco",
+    lat: -12.1505,
+    lng: -77.0215,
+    horario: "Abierto 24 horas • Peatonal",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 21,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Museo MATE",
+    desc: "Espacio cultural dedicado a la fotografía y el arte contemporáneo en una casona restaurada de Barranco.",
+    direccion: "Av. Pedro de Osma 409, Barranco",
+    lat: -12.1485,
+    lng: -77.0218,
+    horario: "Mar a Dom 10:00 - 18:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 22,
+    grupo: "Miraflores y Barranco (Costa Verde)",
+    nombre: "Museo de Arte Contemporáneo (MAC)",
+    desc: "El único museo de Lima enfocado exclusivamente en arte moderno y contemporáneo, rodeado de jardines y espejos de agua.",
+    direccion: "Av. Grau 1511, Barranco",
+    lat: -12.1535,
+    lng: -77.0205,
+    horario: "Mar a Dom 10:00 - 19:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 23,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Circuito Mágico del Agua",
+    desc: "En el Parque de la Reserva, cuenta con 13 fuentes cibernéticas que ofrecen espectáculos nocturnos de agua, música y luces láser.",
+    direccion: "Parque de la Reserva, Cercado de Lima",
+    lat: -12.0705,
+    lng: -77.0325,
+    horario: "Mié a Dom 15:00 - 22:30 • Show 19:00, 20:00, 21:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 24,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Museo de Arte de Lima (MALI)",
+    desc: "En el Palacio de la Exposición, presenta 3,000 años de arte peruano, desde épocas precolombinas hasta la actualidad.",
+    direccion: "Paseo Colón 125, Cercado de Lima",
+    lat: -12.0605,
+    lng: -77.0375,
+    horario: "Mar a Dom 10:00 - 19:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 25,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Museo Larco (Pueblo Libre)",
+    desc: "Casona virreinal con jardines exuberantes que exhibe más de 45,000 piezas precolombinas, joyas de oro y su conocida sala erótica.",
+    direccion: "Av. Bolívar 1515, Pueblo Libre",
+    lat: -12.0725,
+    lng: -77.0705,
+    horario: "Todos los días 9:00 - 19:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 26,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Museo Nacional de Arqueología, Antropología e Historia del Perú",
+    desc: "El museo más antiguo del país, en Pueblo Libre, que resguarda piezas clave de las culturas antiguas y la historia republicana.",
+    direccion: "Plaza Bolívar s/n, Pueblo Libre",
+    lat: -12.0745,
+    lng: -77.0665,
+    horario: "Mar a Dom 9:00 - 17:30",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 27,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Bosque El Olivar (San Isidro)",
+    desc: "Monumento nacional con más de 1,500 árboles de olivo centenarios, lagunas y casonas históricas en medio de la zona financiera.",
+    direccion: "Av. Los Incas, San Isidro",
+    lat: -12.0945,
+    lng: -77.0335,
+    horario: "Todos los días 7:00 - 18:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 28,
+    grupo: "Sitios Arqueológicos (Huacas)",
+    nombre: "Huaca Pucllana (Miraflores)",
+    desc: "Pirámide escalonada de adobe de la cultura Lima (200–700 d. C.) en plena zona urbana, con visitas guiadas diurnas y nocturnas.",
+    direccion: "Ca. General Borgoño 8, Miraflores",
+    lat: -12.1105,
+    lng: -77.0335,
+    horario: "Mié a Lun 9:00 - 17:00 • Nocturno Vie y Sáb 19:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 29,
+    grupo: "Sitios Arqueológicos (Huacas)",
+    nombre: "Huaca Huallamarca (San Isidro)",
+    desc: "Pirámide trunca restaurada en medio de una zona residencial, que cuenta con un museo de sitio con momias y textiles prehispánicos.",
+    direccion: "Av. El Rosario 2145, San Isidro",
+    lat: -12.0985,
+    lng: -77.0345,
+    horario: "Mar a Dom 9:00 - 17:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 30,
+    grupo: "Sitios Arqueológicos (Huacas)",
+    nombre: "Santuario Arqueológico de Pachacámac (Lurín)",
+    desc: "El complejo prehispánico más grande e importante de la costa central de Lima, ubicado al sur de la ciudad.",
+    direccion: "Antigua Panamericana Sur Km 31.5, Lurín",
+    lat: -12.2565,
+    lng: -76.9015,
+    horario: "Mar a Dom 9:00 - 17:00",
+    fecha: "Actualizado Dic 2026",
+  },
+  {
+    id: 31,
+    grupo: "Museos y Parques Emblemáticos",
+    nombre: "Zoológico de Huachipa",
+    desc: "El zoológico más grande de Lima, con más de 200 especies, show de lobos marinos, aviario, acuario y zona de juegos. Ideal para familia.",
+    direccion: "Av. Las Torres s/n, Huachipa, Ate",
+    lat: -12.0155,
+    lng: -76.8855,
+    horario: "Todos los días 9:00 - 17:00 • Show lobos marinos 12:00 y 15:00",
+    fecha: "Actualizado Dic 2026",
+  },
+];
+
+const APPS_TAXI = [
+  {
+    nombre: "DiDi",
+    color: "#FF6B00",
+    letra: "D",
+    url: "https://play.google.com/store/search?q=didi&c=apps",
+  },
+  {
+    nombre: "Yango",
+    color: "#FF0000",
+    letra: "Y",
+    url: "https://play.google.com/store/search?q=yango&c=apps",
+  },
+  {
+    nombre: "Uber",
+    color: "#000000",
+    letra: "U",
+    url: "https://play.google.com/store/search?q=uber&c=apps",
+  },
+  {
+    nombre: "InDrive",
+    color: "#00C853",
+    letra: "I",
+    url: "https://play.google.com/store/search?q=indrive&c=apps",
+  },
+  {
+    nombre: "Cabify",
+    color: "#7B1FA2",
+    letra: "C",
+    url: "https://play.google.com/store/search?q=cabify&c=apps",
+  },
+];
+
+function distanciaKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const R = 6371;
-  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
-  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
-  const s =
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((a.latitude * Math.PI) / 180) *
-      Math.cos((b.latitude * Math.PI) / 180) *
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
-};
-const limpiar = (t: string) =>
-  t
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9 ]/g, "")
-    .trim();
-const limpiarCalle = (t: string) => {
-  let s = limpiar(t);
-  s = s
-    .replace(/^calle /g, "")
-    .replace(/^av /g, "")
-    .replace(/^avenida /g, "")
-    .replace(/^jr /g, "")
-    .replace(/^jiron /g, "")
-    .replace(/^psje /g, "")
-    .replace(/^pasaje /g, "");
-  return s.trim();
-};
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
-export default function App() {
-  const mapRef = useRef<MapView>(null);
-  const [ciudad, setCiudad] = useState("Lima");
-  const [ciudadReal, setCiudadReal] = useState("Lima");
-  const [mostrarCiudades, setMostrarCiudades] = useState(false);
-  const [busquedaCiudad, setBusquedaCiudad] = useState("");
-  const [ubicacion, setUbicacion] = useState<any>(null);
-  const [origen, setOrigen] = useState("");
+export default function Index() {
+  const [pantalla, setPantalla] = useState("inicio");
+  const [usuario] = useState({ nombre: "Invitado", telefono: "" });
+  const [pestanaActiva, setPestanaActiva] = useState("mapa");
+  const [pestanaAnterior, setPestanaAnterior] = useState("mapa");
+  const [ciudadActiva, setCiudadActiva] = useState("universitaria");
+  const [grupoAgenda, setGrupoAgenda] = useState("Todos");
+  const [seleccionado, setSeleccionado] = useState<any>(null);
+  const [seleccionadoTuristico, setSeleccionadoTuristico] = useState<any>(null);
+  const [universidadExpandida, setUniversidadExpandida] = useState<
+    string | null
+  >(null);
   const [destino, setDestino] = useState("");
-  const [destinoCoord, setDestinoCoord] = useState<any>(null);
-  const [origenCoord, setOrigenCoord] = useState<any>(null);
-  const [sugerencias, setSugerencias] = useState<any[]>([]);
-  const [sugerenciasOrigen, setSugerenciasOrigen] = useState<any[]>([]);
-  const [distancia, setDistancia] = useState(0);
-  const [ruta, setRuta] = useState<any[]>([]);
-  const [flotante, setFlotante] = useState(false);
-  const [editando, setEditando] = useState<"origen" | "destino">("destino");
-  const [viajeActivo, setViajeActivo] = useState(false);
-  const [mostrarCalificacion, setMostrarCalificacion] = useState(false);
-  const [estrellas, setEstrellas] = useState(5);
-  const [buscando, setBuscando] = useState(false);
-  const [modoPin, setModoPin] = useState<"origen" | "destino" | null>(null);
-  const [conductor] = useState({
-    nombre: "Carlos Quispe",
-    auto: "Toyota Yaris Blanco",
-    placa: "B-123-ABC",
-  });
-  const [historial, setHistorial] = useState<any[]>([]);
-  const [historialCiudades, setHistorialCiudades] = useState<string[]>([
-    "Lima",
-    "Arequipa",
+  const [precioManual, setPrecioManual] = useState("10");
+  const [saldoMonedero, setSaldoMonedero] = useState(25.5);
+  const [pedidoExitoso, setPedidoExitoso] = useState<any>(null);
+  const [buscandoRuta, setBuscandoRuta] = useState(false);
+  const [historial, setHistorial] = useState<any[]>([
+    {
+      id: 1,
+      destino: "PUCP - San Miguel",
+      precio: 12.5,
+      fecha: "Hoy",
+      estado: "Completado",
+    },
+    {
+      id: 2,
+      destino: "Productores - La Victoria",
+      precio: 12.5,
+      fecha: "Ayer",
+      estado: "Completado",
+    },
   ]);
-
-  const centrarEnMiUbicacion = (coords: any) => {
-    setTimeout(() => {
-      mapRef.current?.animateToRegion(
-        {
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          latitudeDelta: 0.008,
-          longitudeDelta: 0.008,
-        },
-        1200,
-      );
-    }, 500);
-  };
+  const [posAuto, setPosAuto] = useState({ x: 1, y: 1 });
+  const [indicePacman, setIndicePacman] = useState(0);
+  const [puntos, setPuntos] = useState(0);
+  const [letrasPacman] = useState([
+    { x: 2, y: 1, letra: "A" },
+    { x: 3, y: 1, letra: "L" },
+    { x: 5, y: 1, letra: "L" },
+    { x: 6, y: 1, letra: "H" },
+    { x: 7, y: 1, letra: "E" },
+    { x: 8, y: 1, letra: "R" },
+    { x: 9, y: 1, letra: "E" },
+  ]);
+  const [puntoActualTexto, setPuntoActualTexto] = useState(
+    "Buscando tu ubicación real con GPS...",
+  );
+  const [puntoGPSReal, setPuntoGPSReal] = useState({
+    latitude: -12.0432,
+    longitude: -77.0282,
+  });
 
   useEffect(() => {
     (async () => {
-      let { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return;
-      let loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
-      });
-      const coords = {
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-      };
-      setUbicacion(coords);
-      setOrigenCoord(coords);
-      let dir: any = await Location.reverseGeocodeAsync(coords);
-      if (dir && dir[0]) {
-        const d = dir[0];
-        setOrigen(
-          `${d.street || ""} ${d.streetNumber || ""} ${d.district || d.subregion || ""}`.trim(),
-        );
-        if (d.city) {
-          setCiudadReal(d.city);
-          setCiudad(d.city);
+      try {
+        const Location = require("expo-location");
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          setPuntoActualTexto("Activa tu GPS para ubicación exacta");
+          return;
         }
+        const loc = await Location.getCurrentPositionAsync({});
+        setPuntoGPSReal({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+        const dir = await Location.reverseGeocodeAsync({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+        if (dir[0]) {
+          setPuntoActualTexto(
+            `${dir[0].street || ""} ${dir[0].streetNumber || ""}, ${dir[0].district || ""}, ${dir[0].city || "Lima"} - Tu ubicación actual (GPS)`,
+          );
+        } else {
+          setPuntoActualTexto(
+            `GPS: ${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)} - Tu ubicación actual`,
+          );
+        }
+      } catch (e) {
+        setPuntoActualTexto("Activa tu GPS para ubicación exacta");
       }
-      centrarEnMiUbicacion(coords);
     })();
   }, []);
 
-  const estoyEnEstaCiudad = ciudad === ciudadReal;
-  const ciudadesFiltradas =
-    busquedaCiudad.trim() === ""
-      ? CIUDADES
-      : CIUDADES.filter((c) =>
-          limpiar(c.nombre).includes(limpiar(busquedaCiudad)),
-        );
-  const ciudadActual = CIUDADES.find((c) => c.nombre === ciudad) || {
-    lat: -12.0464,
-    lon: -77.0428,
-  };
-  const centroCiudad = {
-    latitude: ciudadActual.lat,
-    longitude: ciudadActual.lon,
-  };
+  const lugaresCiudad = LUGARES.filter((l) => l.ciudad === ciudadActiva);
+  const lugarMostrar = seleccionadoTuristico || seleccionado || null;
+  const hayDestino = !!lugarMostrar;
+  const kmReal = hayDestino
+    ? distanciaKm(
+        puntoGPSReal.latitude,
+        puntoGPSReal.longitude,
+        lugarMostrar.lat,
+        lugarMostrar.lng,
+      )
+    : 0;
+  const minutosReal = hayDestino
+    ? Math.max(5, Math.round(kmReal * 2.8 + 5))
+    : 0;
+  const precioReal = hayDestino
+    ? Math.max(7, Math.round((6 + kmReal * 1.6) * 2) / 2)
+    : 0;
 
-  const guardarHistorial = (texto: string, coord: any) => {
-    if (!texto || !coord) return;
-    setHistorial((prev) => {
-      const sinDup = prev.filter((h) => limpiar(h.nombre) !== limpiar(texto));
-      return [
-        {
-          nombre: texto,
-          detalle: ciudad,
-          lat: coord.latitude,
-          lon: coord.longitude,
-        },
-        ...sinDup,
-      ].slice(0, 10);
-    });
-  };
-
-  const buscarDistrito = (texto: string) => {
-    const t = limpiar(texto);
-    for (let d of DISTRITOS)
-      if (d.ciudad === ciudad && t.includes(d.nombre))
-        return {
-          latitude: d.lat,
-          longitude: d.lon,
-          esDistrito: true,
-          nombreDistrito: d.nombre,
-        };
-    for (let d of DISTRITOS)
-      if (t.includes(d.nombre))
-        return {
-          latitude: d.lat,
-          longitude: d.lon,
-          esDistrito: true,
-          nombreDistrito: d.nombre,
-        };
-    return null;
-  };
-
-  const buscarEnAtajos = (texto: string) => {
-    const t = limpiar(texto);
-    if (t.length < 1) return [];
-    return ATAJOS.filter(
-      (l) => limpiar(l.nombre).includes(t) || t.includes(limpiar(l.nombre)),
-    ).map((l) => ({
-      place_id: l.nombre + Math.random(),
-      lat: l.lat,
-      lon: l.lon,
-      display_name: l.nombre,
-      detalle: l.detalle,
-    }));
-  };
-
-  // BUSCADOR GENERICO - FUNCIONA PARA CUALQUIER DESTINO, NO SOLO 2 PUNTOS
-  const buscarCoordenadas = async (texto: string) => {
-    if (!texto) return null;
-    // 1. Atajo rapido si es un lugar famoso
-    const atajo = buscarEnAtajos(texto);
-    if (atajo[0]) return { latitude: atajo[0].lat, longitude: atajo[0].lon };
-    // 2. GENERICO: Busca en internet CUALQUIER calle, iglesia, mercado, avenida, etc.
-    const sinCalle = limpiarCalle(texto);
-    const palabras = sinCalle.split(" ");
-    let variantes: string[] = [];
-    for (let i = palabras.length; i >= 1; i--)
-      variantes.push(palabras.slice(0, i).join(" "));
-    variantes.push(sinCalle);
-    for (let v of variantes) {
-      for (let q of [`${v} ${ciudad}`, `${v}, ${ciudad}`, v, `${v} Peru`]) {
-        try {
-          let r1 = await fetch(
-            `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=3&lang=es&lat=${centroCiudad.latitude}&lon=${centroCiudad.longitude}`,
-          );
-          let d1 = await r1.json();
-          if (d1.features && d1.features[0]) {
-            const c = d1.features[0].geometry.coordinates;
-            return { latitude: c[1], longitude: c[0] };
-          }
-        } catch (e) {}
-        try {
-          let r2 = await fetch(
-            `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=3`,
-          );
-          let d2 = await r2.json();
-          if (d2 && d2[0])
-            return {
-              latitude: parseFloat(d2[0].lat),
-              longitude: parseFloat(d2[0].lon),
-            };
-        } catch (e) {}
-      }
-    }
-    // 3. GENERICO: Si no encontro la calle exacta, busca el DISTRITO que escribiste - FUNCIONA PARA CUALQUIER DISTRITO
-    const distrito = buscarDistrito(texto);
-    if (distrito) return distrito;
-    // 4. GENERICO: Busca el distrito en internet aunque no este en mi lista
+  const playerVoz = useAudioPlayer(require("../assets/allhereinicio.mp3"));
+  const entrarConVoz = () => {
     try {
-      const partes = sinCalle.split(" ");
-      const ultimo = partes[partes.length - 1];
-      if (ultimo.length > 3) {
-        let r = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(ultimo + " " + ciudad)}&limit=1&lang=es`,
-        );
-        let d = await r.json();
-        if (d.features && d.features[0]) {
-          const c = d.features[0].geometry.coordinates;
-          return {
-            latitude: c[1],
-            longitude: c[0],
-            esDistrito: true,
-            nombreDistrito: ultimo,
-          };
-        }
-      }
+      playerVoz.seekTo(0);
+      playerVoz.play();
     } catch (e) {}
-    // 5. Ultimo: centro de la ciudad para que nunca quede vacio
-    return {
-      latitude: centroCiudad.latitude,
-      longitude: centroCiudad.longitude,
-      esAproximado: true,
-    };
+    setPantalla("app");
   };
 
-  const buscarCiudadMundo = async () => {
-    if (!busquedaCiudad.trim()) return;
-    if (ciudadesFiltradas.length > 0) {
-      cambiarCiudad(ciudadesFiltradas[0]);
-      return;
-    }
-    try {
-      let r = await fetch(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(busquedaCiudad)}&limit=1&lang=es`,
-      );
-      let d = await r.json();
-      if (d.features && d.features[0]) {
-        const c = d.features[0].geometry.coordinates;
-        cambiarCiudad({ nombre: busquedaCiudad, lat: c[1], lon: c[0] });
-      }
-    } catch (e) {}
+  const irAPestana = (id: string) => {
+    setPestanaAnterior(pestanaActiva);
+    setPestanaActiva(id);
+    setPedidoExitoso(null);
   };
-
-  const actualizarRuta = (o: any, d: any) => {
-    if (!o || !d) return;
-    const km = calcularKm(o, d);
-    setDistancia(km);
-    setRuta([o, d]);
-    setTimeout(() => {
-      mapRef.current?.fitToCoordinates([o, d], {
-        edgePadding: { top: 100, right: 60, bottom: 200, left: 60 },
-        animated: true,
-      });
-    }, 400);
-  };
-
-  const verRutaEnMapa = async () => {
-    setBuscando(true);
-    let oCoord = origenCoord;
-    let dCoord = destinoCoord;
-    let aviso = "";
-    if (origen && !oCoord) {
-      oCoord = await buscarCoordenadas(origen);
-      if (oCoord) {
-        setOrigenCoord(oCoord);
-        guardarHistorial(origen, oCoord);
-        if ((oCoord as any).esDistrito)
-          aviso += `Origen en ${(oCoord as any).nombreDistrito} (aprox). `;
-      }
-    }
-    if (destino && !dCoord) {
-      dCoord = await buscarCoordenadas(destino);
-      if (dCoord) {
-        setDestinoCoord(dCoord);
-        guardarHistorial(destino, dCoord);
-        if ((dCoord as any).esDistrito)
-          aviso += `Destino en ${(dCoord as any).nombreDistrito} (aprox). `;
-      }
-    }
-    setBuscando(false);
-    if (oCoord && dCoord) {
-      actualizarRuta(oCoord, dCoord);
-      if (aviso)
-        Alert.alert(
-          "ALLHERE",
-          aviso + "Toca PONER PIN y muevelo al lugar exacto si quieres.",
-        );
-    } else
-      Alert.alert("ALLHERE", "Escribe y TOCA la sugerencia que sale abajo.");
-  };
-
-  const tocarMapa = async (e: any) => {
-    if (!modoPin) return;
-    const coord = e.nativeEvent.coordinate;
-    if (modoPin === "origen") {
-      setOrigenCoord(coord);
-      guardarHistorial(origen || "Pin en mapa", coord);
-      let dir: any = await Location.reverseGeocodeAsync(coord).catch(
-        () => null,
-      );
-      setOrigen(
-        dir && dir[0]
-          ? `${dir[0].street || ""} ${dir[0].streetNumber || ""} ${dir[0].district || ""}`.trim() ||
-              "Pin en mapa"
-          : "Pin en mapa",
-      );
-      if (destinoCoord) actualizarRuta(coord, destinoCoord);
-    } else {
-      setDestinoCoord(coord);
-      guardarHistorial(destino || "Pin en mapa", coord);
-      let dir: any = await Location.reverseGeocodeAsync(coord).catch(
-        () => null,
-      );
-      setDestino(
-        dir && dir[0]
-          ? `${dir[0].street || ""} ${dir[0].streetNumber || ""} ${dir[0].district || ""}`.trim() ||
-              "Pin en mapa"
-          : "Pin en mapa",
-      );
-      if (origenCoord) actualizarRuta(origenCoord, coord);
-    }
-    setModoPin(null);
-  };
-
-  const irAMiUbicacion = async () => {
-    if (ubicacion) {
-      centrarEnMiUbicacion(ubicacion);
-      return;
-    }
-    let loc = await Location.getCurrentPositionAsync({});
-    const coords = {
-      latitude: loc.coords.latitude,
-      longitude: loc.coords.longitude,
-    };
-    setUbicacion(coords);
-    centrarEnMiUbicacion(coords);
-  };
-
-  const cambiarCiudad = (c: any) => {
-    setCiudad(c.nombre);
-    setMostrarCiudades(false);
-    setBusquedaCiudad("");
-    setHistorialCiudades((prev) =>
-      [c.nombre, ...prev.filter((x) => x !== c.nombre)].slice(0, 5),
-    );
+  const irAHome = () => {
+    setSeleccionado(null);
+    setSeleccionadoTuristico(null);
     setDestino("");
-    setDestinoCoord(null);
-    setRuta([]);
-    setDistancia(0);
-    if (c.nombre !== ciudadReal) {
-      setOrigen("");
-      setOrigenCoord(null);
-    } else {
-      setOrigenCoord(ubicacion);
-      if (ubicacion)
-        Location.reverseGeocodeAsync(ubicacion).then((dir: any) => {
-          if (dir[0])
-            setOrigen(
-              `${dir[0].street || ""} ${dir[0].streetNumber || ""} ${dir[0].district || ""}`.trim(),
-            );
-        });
-      if (ubicacion) centrarEnMiUbicacion(ubicacion);
+    setPedidoExitoso(null);
+    setPestanaAnterior("mapa");
+    setPestanaActiva("mapa");
+  };
+  const irAExplore = () => {
+    setPestanaAnterior("mapa");
+    setPestanaActiva("agenda");
+    setPedidoExitoso(null);
+  };
+  const volverAtras = () => {
+    setPedidoExitoso(null);
+    if (seleccionadoTuristico) {
+      setSeleccionadoTuristico(null);
+      setPestanaActiva("agenda");
+      return;
     }
-    mapRef.current?.animateToRegion(
-      {
-        latitude: c.lat,
-        longitude: c.lon,
-        latitudeDelta: 0.04,
-        longitudeDelta: 0.04,
-      },
-      1000,
+    if (seleccionado) {
+      setSeleccionado(null);
+      setPestanaActiva("ciudades");
+      return;
+    }
+    if (pestanaActiva === "mapa") {
+      setPestanaActiva(pestanaAnterior === "mapa" ? "agenda" : pestanaAnterior);
+      return;
+    }
+    setPestanaActiva(pestanaAnterior);
+  };
+
+  const elegirAnexo = (anexo: any) => {
+    const km = distanciaKm(
+      puntoGPSReal.latitude,
+      puntoGPSReal.longitude,
+      anexo.lat,
+      anexo.lng,
     );
-  };
-
-  // AUTOCOMPLETADO GENERICO - MUESTRA LO QUE SEA QUE ESCRIBAS, NO SOLO 2 PUNTOS
-  const buscarSugerencias = async (texto: string, esOrigen: boolean) => {
-    if (esOrigen) {
-      setOrigen(texto);
-      setOrigenCoord(null);
-    } else {
-      setDestino(texto);
-      setDestinoCoord(null);
-    }
-    const t = limpiar(texto);
-    let lista: any[] = [];
-    if (t.length >= 1) {
-      const hist = historial
-        .filter((h) => limpiar(h.nombre).includes(t))
-        .map((h) => ({
-          place_id: "hist-" + h.nombre + Math.random(),
-          lat: h.lat,
-          lon: h.lon,
-          display_name: h.nombre,
-          detalle: "Historial",
-          esHistorial: true,
-        }));
-      lista = [...hist];
-    }
-    lista = [...lista, ...buscarEnAtajos(texto)];
-    const distrito = buscarDistrito(texto);
-    if (distrito && texto.length >= 3)
-      lista.push({
-        place_id: "dist-" + texto,
-        lat: distrito.latitude,
-        lon: distrito.longitude,
-        display_name: `Distrito ${distrito.nombreDistrito} - ${ciudad}`,
-        detalle: "Toca para poner pin en el distrito",
-        esDistrito: true,
-      });
-    if (texto.trim().length >= 2)
-      lista.push({
-        place_id: "usar-" + texto,
-        lat: centroCiudad.latitude,
-        lon: centroCiudad.longitude,
-        display_name: `Usar "${texto}"`,
-        detalle: `Poner pin en ${ciudad} y moverlo`,
-        esUsarTexto: true,
-      });
-    if (esOrigen) setSugerenciasOrigen(lista);
-    else setSugerencias(lista);
-    if (texto.length < 3) return;
-    try {
-      const res = await fetch(
-        `https://photon.komoot.io/api/?q=${encodeURIComponent(limpiarCalle(texto) + " " + ciudad)}&limit=5&lang=es&lat=${centroCiudad.latitude}&lon=${centroCiudad.longitude}`,
-      );
-      const data = await res.json();
-      let web = (data.features || []).map((f: any) => ({
-        place_id: f.properties.osm_id + Math.random(),
-        lat: f.geometry.coordinates[1],
-        lon: f.geometry.coordinates[0],
-        display_name: f.properties.name,
-        detalle: f.properties.district || ciudad,
-      }));
-      let combinada = [...lista];
-      for (let w of web)
-        if (
-          !combinada.find(
-            (c) => limpiar(c.display_name) === limpiar(w.display_name),
-          )
-        )
-          combinada.push(w);
-      if (esOrigen) setSugerenciasOrigen(combinada);
-      else setSugerencias(combinada);
-    } catch (e) {}
-  };
-
-  const elegirDestino = (item: any) => {
-    const coord = {
-      latitude: parseFloat(item.lat),
-      longitude: parseFloat(item.lon),
-    };
-    if (item.esUsarTexto || item.esDistrito) {
-      setDestinoCoord(coord);
-      setSugerencias([]);
-      if (origenCoord) actualizarRuta(origenCoord, coord);
-      else
-        mapRef.current?.animateToRegion(
-          { ...coord, latitudeDelta: 0.03, longitudeDelta: 0.03 },
-          1000,
-        );
-      return;
-    }
-    setDestino(item.display_name);
-    setDestinoCoord(coord);
-    setSugerencias([]);
-    guardarHistorial(item.display_name, coord);
-    if (origenCoord) actualizarRuta(origenCoord, coord);
-    else
-      mapRef.current?.animateToRegion(
-        { ...coord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
-        1000,
-      );
-  };
-
-  const elegirOrigen = (item: any) => {
-    const coord = {
-      latitude: parseFloat(item.lat),
-      longitude: parseFloat(item.lon),
-    };
-    if (item.esUsarTexto || item.esDistrito) {
-      setOrigenCoord(coord);
-      setSugerenciasOrigen([]);
-      if (destinoCoord) actualizarRuta(coord, destinoCoord);
-      return;
-    }
-    setOrigen(item.display_name);
-    setOrigenCoord(coord);
-    setSugerenciasOrigen([]);
-    guardarHistorial(item.display_name, coord);
-    mapRef.current?.animateToRegion(
-      { ...coord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
-      1000,
-    );
-    if (destinoCoord) actualizarRuta(coord, destinoCoord);
-  };
-
-  const cerrarFlotante = async () => {
-    setFlotante(false);
-    setSugerencias([]);
-    setSugerenciasOrigen([]);
-    await verRutaEnMapa();
-  };
-  const pedir = async () => {
-    if (!origen || !destino) {
-      Alert.alert("ALLHERE", "Falta tu origen o destino");
-      return;
-    }
-    await verRutaEnMapa();
-    setViajeActivo(true);
-  };
-  const compartirRuta = async () => {
-    try {
-      await Share.share({
-        message: `Estoy viajando con ALLHERE en ${ciudad} De: ${origen} A: ${destino} Conductor: ${conductor.nombre} - ${conductor.auto} ${conductor.placa} Distancia: ${distancia.toFixed(1)} km - Precio: S/ ${precioEconomico}`,
-      });
-    } catch (e) {}
-  };
-  const terminarYCalificar = () => {
-    setViajeActivo(false);
-    setMostrarCalificacion(true);
-  };
-  const enviarCalificacion = () => {
-    setMostrarCalificacion(false);
+    const min = Math.max(5, Math.round(km * 2.8 + 5));
+    const precio = Math.max(7, Math.round((6 + km * 1.6) * 2) / 2);
+    setSeleccionado(anexo);
+    setSeleccionadoTuristico(null);
+    setDestino(anexo.nombre);
+    setPrecioManual(String(precio));
+    setPestanaAnterior("ciudades");
+    setPestanaActiva("mapa");
+    abrirMapa(anexo.lat, anexo.lng, anexo.nombre, anexo.direccion);
     Alert.alert(
-      "Gracias!",
-      `Calificaste a ${conductor.nombre} con ${estrellas} estrellas`,
+      "ALLHERE 📍 Ruta dibujada",
+      `${anexo.nombre}\n${anexo.direccion}\n📏 ${km.toFixed(1)} km • 🕒 ${min} min • 💰 S/ ${precio.toFixed(2)}`,
     );
-    setDestino("");
-    setDestinoCoord(null);
-    setRuta([]);
-    setDistancia(0);
-    setOrigenCoord(ubicacion);
-    if (ubicacion) centrarEnMiUbicacion(ubicacion);
   };
 
-  const precioEconomico = (distancia * 2.5 + 5).toFixed(2);
-  const precioPremium = (distancia * 4 + 8).toFixed(2);
-  const precioMoto = (distancia * 1.5 + 3).toFixed(2);
-  const abrirFlotante = (campo: "origen" | "destino") => {
-    setEditando(campo);
-    setFlotante(true);
-    if (campo === "origen")
-      setSugerenciasOrigen(
-        historial.map((h) => ({
-          place_id: "hist-" + h.nombre,
-          lat: h.lat,
-          lon: h.lon,
-          display_name: h.nombre,
-          detalle: "Historial",
-          esHistorial: true,
-        })),
-      );
-    else
-      setSugerencias(
-        historial.map((h) => ({
-          place_id: "hist-" + h.nombre,
-          lat: h.lat,
-          lon: h.lon,
-          display_name: h.nombre,
-          detalle: "Historial",
-          esHistorial: true,
-        })),
-      );
+  // ===== BUSCAR DESTINO ESCRITO A MANO Y DIBUJAR LA RUTA =====
+  const buscarDestinoEscrito = async (texto: string) => {
+    if (!texto.trim()) return null;
+    try {
+      const Location = require("expo-location");
+      const resultados = await Location.geocodeAsync(`${texto}, Lima, Perú`);
+      if (resultados && resultados[0]) {
+        const r = resultados[0];
+        const nuevoDestino = {
+          nombre: texto,
+          direccion: texto + ", Lima, Perú",
+          lat: r.latitude,
+          lng: r.longitude,
+        };
+        setSeleccionado(nuevoDestino);
+        setSeleccionadoTuristico(null);
+        const km = distanciaKm(
+          puntoGPSReal.latitude,
+          puntoGPSReal.longitude,
+          r.latitude,
+          r.longitude,
+        );
+        const min = Math.max(5, Math.round(km * 2.8 + 5));
+        const precio = Math.max(7, Math.round((6 + km * 1.6) * 2) / 2);
+        setPrecioManual(String(precio));
+        return { destino: nuevoDestino, km, min, precio };
+      }
+    } catch (e) {}
+    // Si Google no lo encuentra, pon un punto cerca para que igual dibuje la ruta
+    const destinoAprox = {
+      nombre: texto,
+      direccion: texto + ", Lima",
+      lat: puntoGPSReal.latitude + 0.03,
+      lng: puntoGPSReal.longitude + 0.02,
+    };
+    setSeleccionado(destinoAprox);
+    setSeleccionadoTuristico(null);
+    return { destino: destinoAprox, km: 4.2, min: 15, precio: 12 };
   };
+
+  const pedirTaxiManual = async () => {
+    const destFinal =
+      destino.trim() || (lugarMostrar ? lugarMostrar.nombre : "");
+    if (!destFinal) {
+      Alert.alert(
+        "ALLHERE",
+        "Escribe tu destino, por ejemplo: Parque Kennedy.",
+      );
+      return;
+    }
+    setBuscandoRuta(true);
+    Keyboard.dismiss();
+    let destinoFinal = lugarMostrar;
+    if (!destinoFinal) {
+      const buscado = await buscarDestinoEscrito(destFinal);
+      if (buscado) destinoFinal = buscado.destino;
+    }
+    const p =
+      parseFloat(precioManual) ||
+      (destinoFinal
+        ? Math.max(
+            7,
+            Math.round(
+              (6 +
+                distanciaKm(
+                  puntoGPSReal.latitude,
+                  puntoGPSReal.longitude,
+                  destinoFinal.lat,
+                  destinoFinal.lng,
+                ) *
+                  1.6) *
+                2,
+            ) / 2,
+          )
+        : 10);
+    const nuevo = {
+      id: Date.now(),
+      destino: destFinal,
+      precio: p,
+      fecha: "Ahora",
+      estado: "En camino",
+    };
+    setHistorial([nuevo, ...historial]);
+    setSaldoMonedero((s) => Math.max(0, s - p));
+    setPedidoExitoso(nuevo);
+    setBuscandoRuta(false);
+    Alert.alert(
+      "ALLHERE 🚕 ¡Taxi pedido! Ruta dibujada",
+      `De: ${puntoActualTexto}\nA: ${destFinal}\nTu oferta: S/ ${p.toFixed(2)}\n\nMira el mapa arriba, ya está dibujada la línea azul hasta tu destino.`,
+    );
+  };
+
+  const pedirViajeMapa = async () => {
+    const destFinal =
+      destino.trim() || (lugarMostrar ? lugarMostrar.nombre : "");
+    if (!destFinal) {
+      Alert.alert(
+        "ALLHERE",
+        "Escribe tu destino o elige uno en Agenda Turística o Ciudades.",
+      );
+      return;
+    }
+    setBuscandoRuta(true);
+    Keyboard.dismiss();
+    let destinoFinal = lugarMostrar;
+    let kmFinal = kmReal;
+    let minFinal = minutosReal;
+    let precioFinal = precioReal;
+    if (!destinoFinal) {
+      const buscado = await buscarDestinoEscrito(destFinal);
+      if (buscado) {
+        destinoFinal = buscado.destino;
+        kmFinal = buscado.km;
+        minFinal = buscado.min;
+        precioFinal = buscado.precio;
+        setPrecioManual(String(precioFinal));
+      }
+    }
+    const p = parseFloat(precioManual) || precioFinal || 10;
+    const nuevo = {
+      id: Date.now(),
+      destino: destFinal,
+      precio: p,
+      fecha: "Ahora",
+      estado: "En camino",
+    };
+    setHistorial([nuevo, ...historial]);
+    setSaldoMonedero((s) => Math.max(0, s - p));
+    setPedidoExitoso(nuevo);
+    setBuscandoRuta(false);
+    Alert.alert(
+      "ALLHERE 🚕 ¡Taxi pedido! Ruta dibujada",
+      `De: ${puntoActualTexto}\nA: ${destFinal}\nDistancia: ${kmFinal.toFixed(1)} km • ${minFinal} min\nTu oferta: S/ ${p.toFixed(2)} • Sugerido: S/ ${(precioFinal || p).toFixed(2)}\n\nMira el mapa arriba, ya está la línea azul hasta tu destino.`,
+    );
+    if (destinoFinal) {
+      const origen = `${puntoGPSReal.latitude},${puntoGPSReal.longitude}`;
+      const destinoDir = encodeURIComponent(
+        destinoFinal.nombre + " " + destinoFinal.direccion,
+      );
+      Linking.openURL(
+        `https://www.google.com/maps/dir/?api=1&origin=${origen}&destination=${destinoDir}&travelmode=driving`,
+      );
+    }
+  };
+
+  const abrirMapa = (
+    lat: number,
+    lng: number,
+    nombre: string,
+    direccion: string,
+  ) => {
+    const origen = `${puntoGPSReal.latitude},${puntoGPSReal.longitude}`;
+    const destinoDir = encodeURIComponent(nombre + " " + direccion);
+    Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&origin=${origen}&destination=${destinoDir}&travelmode=driving`,
+    );
+  };
+
+  const irATuristico = (item: any) => {
+    setSeleccionadoTuristico(item);
+    setSeleccionado(null);
+    setDestino(item.nombre);
+    const km = distanciaKm(
+      puntoGPSReal.latitude,
+      puntoGPSReal.longitude,
+      item.lat,
+      item.lng,
+    );
+    const min = Math.max(5, Math.round(km * 2.8 + 5));
+    const precio = Math.max(7, Math.round((6 + km * 1.6) * 2) / 2);
+    setPrecioManual(String(precio));
+    setPestanaAnterior("agenda");
+    setPestanaActiva("mapa");
+    setPedidoExitoso(null);
+    Alert.alert(
+      "ALLHERE 📍 Ruta dibujada",
+      `${item.nombre}\n📏 ${km.toFixed(1)} km desde donde estás\n🕒 ${min} min\n💰 ALLHERE S/ ${precio.toFixed(2)}\n🕐 ${item.horario}\n\nYa está dibujado en el mapa, abajo puedes pedir el taxi.`,
+    );
+  };
+
+  const moverAuto = (dx: number, dy: number) => {
+    let nx = posAuto.x + dx;
+    let ny = posAuto.y + dy;
+    if (nx >= LABERINTO[0].length) nx = 0;
+    if (nx < 0) nx = LABERINTO[0].length - 1;
+    if (ny >= LABERINTO.length) ny = 0;
+    if (ny < 0) ny = LABERINTO.length - 1;
+    if (LABERINTO[ny][nx] === 1) return;
+    setPosAuto({ x: nx, y: ny });
+    const idx = letrasPacman.findIndex((lp) => lp.x === nx && lp.y === ny);
+    if (idx >= 0 && idx === indicePacman) {
+      setPuntos(puntos + 20);
+      setIndicePacman(indicePacman + 1);
+    }
+  };
+
+  const gruposAgenda = [
+    "Todos",
+    "Centro Histórico y Rímac",
+    "Miraflores y Barranco (Costa Verde)",
+    "Museos y Parques Emblemáticos",
+    "Sitios Arqueológicos (Huacas)",
+  ];
+  const agendaFiltrada =
+    grupoAgenda === "Todos"
+      ? AGENDA_TURISTICA
+      : AGENDA_TURISTICA.filter((a) => a.grupo === grupoAgenda);
+
+  if (pantalla === "inicio") {
+    return (
+      <KeyboardAvoidingView
+        style={styles.inicio}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <Image
+          source={require("../assets/logo_allhere.jpg")}
+          style={{ width: 300, height: 300, backgroundColor: "#0A1A2F" }}
+          resizeMode="contain"
+        />
+        <Text style={styles.textoInicio}>
+          Descubre lo que te ofrece cada ciudad
+        </Text>
+        <TouchableOpacity style={styles.botonEntrar} onPress={entrarConVoz}>
+          <Text style={styles.textoEntrar}>ENTRAR →</Text>
+        </TouchableOpacity>
+        <Text style={{ color: "#fff", marginTop: 14, textAlign: "center" }}>
+          Universidades • Mercados • Hospitales • Teatros •{"\n"}Gourmet •
+          Turismo • Campestre • Agenda Turística
+        </Text>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.logo}>
-          <Text style={styles.logoA}>A</Text>
-          <Text style={styles.logoH}>H</Text>{" "}
-          <Text style={styles.logoAmarillo}>ALLHERE</Text>
-        </Text>
-        <Text style={styles.subHeader}>
-          A donde vamos en {ciudad}? Funciona para cualquier destino
-        </Text>
-        <TouchableOpacity
-          style={styles.botonCiudad}
-          onPress={() => setMostrarCiudades(true)}
-        >
-          <Text style={styles.botonCiudadTexto}>{ciudad} - Cambiar ciudad</Text>
-        </TouchableOpacity>
-      </View>
-      {modoPin && (
-        <View style={styles.avisoPin}>
-          <Text style={styles.avisoPinTexto}>
-            Toca el mapa para poner el pin de{" "}
-            {modoPin === "origen" ? "RECOGIDA" : "DESTINO"}
-          </Text>
-        </View>
-      )}
-      <MapView
-        ref={mapRef}
-        style={styles.mapa}
-        initialRegion={{
-          latitude: -12.0464,
-          longitude: -77.0428,
-          latitudeDelta: 0.05,
-          longitudeDelta: 0.05,
-        }}
-        showsUserLocation
-        showsMyLocationButton={false}
-        onPress={tocarMapa}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: "#0A1A2F" }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={80}
+    >
+      <ScrollView
+        style={styles.contenedor}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 350 }}
       >
-        {origenCoord && (
-          <Marker
-            coordinate={origenCoord}
-            title={"RECOGIDA: " + origen}
-            description={origen}
-            pinColor="#00C853"
+        <View style={styles.header}>
+          <Image
+            source={require("../assets/logo_allhere.jpg")}
+            style={styles.logoChico}
+            resizeMode="contain"
           />
-        )}
-        {destinoCoord && (
-          <Marker
-            coordinate={destinoCoord}
-            title={"DESTINO: " + destino}
-            description={destino}
-            pinColor="red"
-          />
-        )}
-        {ruta.length > 0 && (
-          <Polyline coordinates={ruta} strokeColor="#FFD700" strokeWidth={5} />
-        )}
-      </MapView>
-      <TouchableOpacity style={styles.botonGPS} onPress={irAMiUbicacion}>
-        <Text style={styles.botonGPSTexto}>Mi ubicacion</Text>
-      </TouchableOpacity>
-      {!viajeActivo ? (
-        <View style={styles.panel}>
-          <TouchableOpacity onPress={() => abrirFlotante("origen")}>
-            <View style={styles.inputFalso}>
-              <Text style={styles.textoInput} numberOfLines={1}>
-                Recogida: {origen || "Donde estas? Toca y escribe"}
-              </Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => abrirFlotante("destino")}>
-            <View style={styles.inputFalso}>
-              <Text
-                style={[styles.textoInput, !destino && styles.placeholder]}
-                numberOfLines={1}
-              >
-                Destino: {destino || "A donde vas? Toca y escribe"}
-              </Text>
-            </View>
-          </TouchableOpacity>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <TouchableOpacity
-              style={[styles.botonVerRuta, { flex: 1 }]}
-              onPress={verRutaEnMapa}
-            >
-              <Text style={styles.botonVerRutaTexto}>
-                {buscando ? "BUSCANDO..." : "VER PUNTOS EN MAPA"}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.botonPin, { flex: 1 }]}
-              onPress={() => setModoPin(modoPin ? null : "destino")}
-            >
-              <Text style={styles.botonPinTexto}>PONER PIN EN MAPA</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.distanciaPanel}>
-            {distancia > 0
-              ? `${distancia.toFixed(1)} km - Economico S/ ${precioEconomico}`
-              : "Escribe CUALQUIER lugar y TOCA la sugerencia"}
-          </Text>
-          <View style={styles.precios}>
-            <View style={styles.cajaPrecio}>
-              <Text style={styles.tPrecio}>Economico</Text>
-              <Text style={styles.precio}>S/ {precioEconomico}</Text>
-            </View>
-            <View style={styles.cajaPrecio}>
-              <Text style={styles.tPrecio}>Premium</Text>
-              <Text style={styles.precio}>S/ {precioPremium}</Text>
-            </View>
-            <View style={styles.cajaPrecio}>
-              <Text style={styles.tPrecio}>Moto</Text>
-              <Text style={styles.precio}>S/ {precioMoto}</Text>
-            </View>
-          </View>
-          <TouchableOpacity style={styles.boton} onPress={pedir}>
-            <Text style={styles.botonTexto}>PEDIR ALLHERE</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.panelViaje}>
-          <Text style={styles.tituloViaje}>Tu conductor viene en camino</Text>
-          <Text style={styles.conductorNombre}>
-            {conductor.nombre} - 4.9 estrellas
-          </Text>
-          <Text style={styles.conductorAuto}>
-            {conductor.auto} - {conductor.placa}
-          </Text>
-          <Text style={styles.detalleViaje}>
-            De: {origen}
-            {"\n"}A: {destino}
-            {"\n"}
-            {distancia.toFixed(1)} km - S/ {precioEconomico}
-          </Text>
-          <TouchableOpacity
-            style={styles.botonCompartir}
-            onPress={compartirRuta}
-          >
-            <Text style={styles.botonCompartirTexto}>
-              COMPARTIR MI RUTA EN VIVO
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: "bold", color: "#fff", fontSize: 15 }}>
+              Hola, {usuario.nombre} 👋
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.botonLlegue}
-            onPress={terminarYCalificar}
-          >
-            <Text style={styles.botonLlegueTexto}>YA LLEGUE - CALIFICAR</Text>
-          </TouchableOpacity>
+            <Text style={{ color: "#FFD700", fontSize: 12 }}>
+              💰 Monedero S/ {saldoMonedero.toFixed(2)} • 🧾 {historial.length}{" "}
+              viajes
+            </Text>
+            <Text style={{ color: "#fff", fontSize: 11 }}>
+              📍 {puntoActualTexto}
+            </Text>
+          </View>
         </View>
-      )}
-      <Modal visible={flotante} transparent animationType="slide">
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={styles.fondoFlotante}
+
+        <View
+          style={{
+            flexDirection: "row",
+            paddingHorizontal: 10,
+            paddingBottom: 6,
+          }}
         >
-          <View style={styles.cajaFlotante}>
-            <Text style={styles.tituloFlotante}>
-              {editando === "origen" ? "Donde te recogen?" : "A donde vas?"}
-            </Text>
-            <Text style={styles.subFlotante}>
-              Funciona para CUALQUIER destino - escribe y TOCA la sugerencia
-            </Text>
-            {editando === "origen" ? (
-              <>
-                <TextInput
-                  style={styles.inputReal}
-                  autoFocus
-                  autoCorrect={false}
-                  autoCapitalize="sentences"
-                  placeholder="Ej: Av Ejercito Yanahuara, Mercado San Camilo..."
-                  placeholderTextColor="#888"
-                  value={origen}
-                  onChangeText={(t) => buscarSugerencias(t, true)}
-                />
-                {sugerenciasOrigen.map((item: any) => (
-                  <TouchableOpacity
-                    key={item.place_id}
-                    onPress={() => elegirOrigen(item)}
-                    style={styles.sugerencia}
-                  >
-                    <Text numberOfLines={1}>{item.display_name}</Text>
-                    <Text style={styles.detalleSugerencia}>
-                      {item.detalle || ""}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </>
-            ) : (
-              <>
-                <TextInput
-                  style={styles.inputReal}
-                  autoFocus
-                  autoCorrect={false}
-                  autoCapitalize="sentences"
-                  placeholder="Ej: Av Dolores, Mercado San Camilo..."
-                  placeholderTextColor="#888"
-                  value={destino}
-                  onChangeText={(t) => buscarSugerencias(t, false)}
-                />
-                {sugerencias.map((item: any) => (
-                  <TouchableOpacity
-                    key={item.place_id}
-                    onPress={() => elegirDestino(item)}
-                    style={styles.sugerencia}
-                  >
-                    <Text numberOfLines={1}>{item.display_name}</Text>
-                    <Text style={styles.detalleSugerencia}>
-                      {item.detalle || ""}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </>
-            )}
+          <TouchableOpacity onPress={volverAtras} style={styles.botonVolver}>
+            <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+          </TouchableOpacity>
+          <Text
+            style={{
+              color: "#fff",
+              fontSize: 12,
+              marginLeft: 10,
+              marginTop: 8,
+            }}
+          >
+            Estás en:{" "}
+            {pestanaActiva === "mapa"
+              ? "Mapa"
+              : pestanaActiva === "agenda"
+                ? "Agenda Turística"
+                : pestanaActiva === "ciudades"
+                  ? "Ciudades"
+                  : pestanaActiva}
+          </Text>
+        </View>
+
+        <View style={styles.filaPestanas}>
+          {PESTANAS.map((p) => (
             <TouchableOpacity
-              style={styles.botonListo}
-              onPress={cerrarFlotante}
+              key={p.id}
+              onPress={() => irAPestana(p.id)}
+              style={[
+                styles.pestana,
+                {
+                  backgroundColor: pestanaActiva === p.id ? "#FFD700" : "#fff",
+                },
+              ]}
             >
-              <Text style={styles.botonListoTexto}>LISTO - PONER PINES</Text>
+              <Text style={styles.textoPestana}>{p.titulo}</Text>
             </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-      <Modal visible={mostrarCiudades} transparent animationType="fade">
-        <View style={styles.fondoModal}>
-          <View style={styles.cajaModal}>
-            <Text style={styles.tituloModal}>
-              Elige tu ciudad - Todo el mundo
-            </Text>
-            <TextInput
-              style={styles.buscadorCiudad}
-              autoCorrect={false}
-              autoCapitalize="sentences"
-              placeholder="Escribe Are... te sale Arequipa"
-              placeholderTextColor="#888"
-              value={busquedaCiudad}
-              onChangeText={setBusquedaCiudad}
-              onSubmitEditing={buscarCiudadMundo}
-              returnKeyType="search"
-            />
-            {busquedaCiudad.trim() !== "" && (
-              <TouchableOpacity
-                style={styles.botonIrCiudad}
-                onPress={buscarCiudadMundo}
+          ))}
+        </View>
+
+        {pestanaActiva === "mapa" && (
+          <View>
+            <View
+              style={{
+                height: 320,
+                borderRadius: 16,
+                overflow: "hidden",
+                marginHorizontal: 10,
+              }}
+            >
+              <MapView
+                style={{ flex: 1 }}
+                initialRegion={{
+                  latitude: puntoGPSReal.latitude,
+                  longitude: puntoGPSReal.longitude,
+                  latitudeDelta: 0.15,
+                  longitudeDelta: 0.15,
+                }}
+                region={
+                  hayDestino
+                    ? {
+                        latitude: lugarMostrar.lat,
+                        longitude: lugarMostrar.lng,
+                        latitudeDelta: 0.08,
+                        longitudeDelta: 0.08,
+                      }
+                    : {
+                        latitude: puntoGPSReal.latitude,
+                        longitude: puntoGPSReal.longitude,
+                        latitudeDelta: 0.08,
+                        longitudeDelta: 0.08,
+                      }
+                }
               >
-                <Text style={styles.botonIrCiudadTexto}>
-                  IR A {busquedaCiudad.toUpperCase()}
+                <Marker
+                  coordinate={puntoGPSReal}
+                  pinColor="blue"
+                  title="Tu estás aquí - Ubicación real GPS"
+                />
+                {hayDestino && (
+                  <Marker
+                    coordinate={{
+                      latitude: lugarMostrar.lat,
+                      longitude: lugarMostrar.lng,
+                    }}
+                    pinColor="red"
+                    title={lugarMostrar.nombre}
+                    description={lugarMostrar.direccion}
+                  />
+                )}
+                {hayDestino && (
+                  <Polyline
+                    coordinates={[
+                      {
+                        latitude: puntoGPSReal.latitude,
+                        longitude: puntoGPSReal.longitude,
+                      },
+                      {
+                        latitude: lugarMostrar.lat,
+                        longitude: lugarMostrar.lng,
+                      },
+                    ]}
+                    strokeColor="#007AFF"
+                    strokeWidth={5}
+                  />
+                )}
+              </MapView>
+              {hayDestino ? (
+                <Text
+                  style={styles.textoMapa}
+                >{`${lugarMostrar.nombre}\n${lugarMostrar.direccion}\n📏 ${kmReal.toFixed(1)} km • 🕒 ${minutosReal} min • 💰 S/ ${precioReal.toFixed(2)}`}</Text>
+              ) : (
+                <Text style={styles.textoMapa}>
+                  📍 Tu ubicación actual{"\n"}Escribe tu destino abajo y aprieta
+                  PEDIR ALLHERE para dibujar la ruta
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.caja}>
+              <TouchableOpacity
+                onPress={volverAtras}
+                style={styles.botonVolverChico}
+              >
+                <Text style={styles.textoVolver}>
+                  ← Atrás / Volver a Agenda Turística
                 </Text>
               </TouchableOpacity>
-            )}
-            <ScrollView style={{ maxHeight: 280 }}>
-              {ciudadesFiltradas.map((c) => (
-                <TouchableOpacity
-                  key={c.nombre}
-                  onPress={() => cambiarCiudad(c)}
-                  style={[
-                    styles.ciudadItem,
-                    ciudad === c.nombre && styles.ciudadItemActivo,
-                  ]}
+              <Text style={styles.titulo}>¿A dónde vas?</Text>
+              {buscandoRuta && (
+                <View
+                  style={{
+                    backgroundColor: "#FFF8E1",
+                    padding: 10,
+                    borderRadius: 12,
+                    marginBottom: 8,
+                  }}
                 >
-                  <Text style={styles.ciudadItemTexto}>
-                    {c.nombre} {ciudad === c.nombre ? "SI" : ""}
+                  <Text style={{ fontWeight: "bold" }}>
+                    🔍 Buscando tu destino y dibujando la ruta...
+                  </Text>
+                </View>
+              )}
+              {pedidoExitoso && (
+                <View
+                  style={{
+                    backgroundColor: "#E8F5E9",
+                    padding: 12,
+                    borderRadius: 12,
+                    marginBottom: 10,
+                    borderWidth: 1,
+                    borderColor: "#00C853",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontWeight: "bold",
+                      fontSize: 16,
+                      color: "#00C853",
+                    }}
+                  >
+                    ✅ ¡Taxi pedido! En camino 🚕 - Ruta dibujada en el mapa
+                  </Text>
+                  <Text style={{ marginTop: 4 }}>
+                    A: {pedidoExitoso.destino}
+                  </Text>
+                  <Text>
+                    Precio: S/ {pedidoExitoso.precio.toFixed(2)} • Estado:{" "}
+                    {pedidoExitoso.estado}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: "#666" }}>
+                    Mira arriba, la línea azul ya está dibujada hasta tu
+                    destino.
+                  </Text>
+                </View>
+              )}
+              {seleccionadoTuristico && (
+                <View
+                  style={{
+                    backgroundColor: "#E3F2FD",
+                    padding: 10,
+                    borderRadius: 12,
+                    marginBottom: 8,
+                  }}
+                >
+                  <Text style={{ fontWeight: "bold" }}>
+                    📅 {seleccionadoTuristico.nombre}
+                  </Text>
+                  <Text>{seleccionadoTuristico.desc}</Text>
+                  <Text style={{ marginTop: 4 }}>
+                    🕐 {seleccionadoTuristico.horario}
+                  </Text>
+                  <Text>📅 {seleccionadoTuristico.fecha}</Text>
+                </View>
+              )}
+              <Text style={styles.label}>📍 Ubicación actual (GPS real):</Text>
+              <View style={styles.inputGris}>
+                <Text>{puntoActualTexto}</Text>
+              </View>
+              <Text style={styles.label}>🏁 Mi destino:</Text>
+              <TextInput
+                placeholder="¿A dónde vas? Ej: Parque Kennedy, Miraflores"
+                style={styles.input}
+                value={destino}
+                onChangeText={(t) => {
+                  setDestino(t);
+                  setPedidoExitoso(null);
+                }}
+                returnKeyType="next"
+                onSubmitEditing={async () => {
+                  Keyboard.dismiss();
+                  if (destino.trim())
+                    await buscarDestinoEscrito(destino.trim());
+                }}
+              />
+              <TouchableOpacity
+                onPress={async () => {
+                  if (destino.trim())
+                    await buscarDestinoEscrito(destino.trim());
+                }}
+                style={{
+                  backgroundColor: "#E3F2FD",
+                  padding: 10,
+                  borderRadius: 10,
+                  marginTop: 8,
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ fontWeight: "bold", color: "#007AFF" }}>
+                  🔍 Buscar destino y dibujar ruta en el mapa
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.label}>
+                💰 ¿Por cuánto? - Tu oferta en otro recuadro:
+              </Text>
+              <TextInput
+                placeholder="Ej: 10"
+                style={styles.input}
+                value={precioManual}
+                onChangeText={setPrecioManual}
+                keyboardType="numeric"
+                returnKeyType="done"
+                onSubmitEditing={() => Keyboard.dismiss()}
+              />
+              <View
+                style={{
+                  backgroundColor: "#FFF8E1",
+                  padding: 12,
+                  borderRadius: 12,
+                  marginTop: 10,
+                  borderWidth: 1,
+                  borderColor: "#FFD700",
+                }}
+              >
+                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
+                  💰 Precio Oferta ALLHERE
+                </Text>
+                <Text style={{ marginTop: 4 }}>
+                  Tu oferta: S/ {precioManual || "0"}.00
+                </Text>
+                {hayDestino ? (
+                  <Text>
+                    Precio sugerido ALLHERE: S/ {precioReal.toFixed(2)} • 🕒{" "}
+                    {minutosReal} min • 📏 {kmReal.toFixed(1)} km desde donde
+                    estás
+                  </Text>
+                ) : (
+                  <Text>
+                    Escribe tu destino arriba, aprieta Buscar o PEDIR ALLHERE y
+                    te dibuja la ruta con precio, distancia y tiempo.
+                  </Text>
+                )}
+                <Text style={{ fontSize: 12, color: "#666", marginTop: 4 }}>
+                  Precio calculado con tu GPS real. Si estás cerca sale barato,
+                  si estás lejos sale más.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.botonIr}
+                onPress={pedirViajeMapa}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.textoIr}>
+                  {buscandoRuta
+                    ? "BUSCANDO RUTA... 🔍"
+                    : `PEDIR ALLHERE 🚕 - S/ ${precioManual || "0"}.00`}
+                </Text>
+              </TouchableOpacity>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-around",
+                  marginTop: 12,
+                }}
+              >
+                <TouchableOpacity onPress={irAHome} style={styles.botonHome}>
+                  <Text style={{ fontWeight: "bold", fontSize: 16 }}>
+                    🏠 Home
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={irAExplore} style={styles.botonHome}>
+                  <Text style={{ fontSize: 16 }}>🔍 Explore</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {pestanaActiva === "pedir" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>🚕 Pedir Taxi ALLHERE</Text>
+            {pedidoExitoso && (
+              <View
+                style={{
+                  backgroundColor: "#E8F5E9",
+                  padding: 12,
+                  borderRadius: 12,
+                  marginBottom: 10,
+                  borderWidth: 1,
+                  borderColor: "#00C853",
+                }}
+              >
+                <Text style={{ fontWeight: "bold", color: "#00C853" }}>
+                  ✅ ¡Taxi pedido! En camino 🚕 - A: {pedidoExitoso.destino} -
+                  S/ {pedidoExitoso.precio.toFixed(2)} - Ruta dibujada en Mapa
+                </Text>
+              </View>
+            )}
+            <Text style={styles.label}>📍 Punto actual (GPS real):</Text>
+            <View style={styles.inputGris}>
+              <Text>{puntoActualTexto}</Text>
+            </View>
+            <Text style={styles.label}>🏁 Mi destino:</Text>
+            <TextInput
+              placeholder="¿A dónde vas?"
+              style={styles.input}
+              value={destino}
+              onChangeText={setDestino}
+              returnKeyType="next"
+              onSubmitEditing={() => Keyboard.dismiss()}
+            />
+            <Text style={styles.label}>💰 ¿Por cuánto? - Tu oferta:</Text>
+            <TextInput
+              placeholder="Ej: 10"
+              style={styles.input}
+              value={precioManual}
+              onChangeText={setPrecioManual}
+              keyboardType="numeric"
+              returnKeyType="done"
+              onSubmitEditing={() => Keyboard.dismiss()}
+            />
+            <View
+              style={{
+                backgroundColor: "#FFF8E1",
+                padding: 12,
+                borderRadius: 12,
+                marginTop: 10,
+                borderWidth: 1,
+                borderColor: "#FFD700",
+              }}
+            >
+              <Text style={{ fontWeight: "bold" }}>
+                💰 Precio Oferta ALLHERE: S/ {precioManual || "0"}.00
+              </Text>
+              {hayDestino ? (
+                <Text>
+                  Precio sugerido desde tu GPS: S/ {precioReal.toFixed(2)} •{" "}
+                  {kmReal.toFixed(1)} km • {minutosReal} min
+                </Text>
+              ) : (
+                <Text>
+                  Escribe tu destino y aprieta PEDIR, te dibuja la ruta.
+                </Text>
+              )}
+            </View>
+            <Text style={styles.label}>
+              📱 Tus Apps del celular - Toca el icono para abrir su app y
+              comparar tú mismo:
+            </Text>
+            <View style={styles.filaApps}>
+              {APPS_TAXI.map((app) => (
+                <TouchableOpacity
+                  key={app.nombre}
+                  onPress={() => Linking.openURL(app.url)}
+                  style={[styles.appChip, { backgroundColor: app.color }]}
+                >
+                  <Text style={{ color: "#fff", fontWeight: "bold" }}>
+                    {app.letra} {app.nombre}
                   </Text>
                 </TouchableOpacity>
               ))}
-            </ScrollView>
+            </View>
+            <Text style={{ fontSize: 12, color: "#666", marginTop: 6 }}>
+              ALLHERE no pone precios de otras apps. Tú comparas en su app.
+            </Text>
+            <Text style={styles.label}>
+              💰 Paga con Monedero - Yape / Plin / Air - Saldo S/{" "}
+              {saldoMonedero.toFixed(2)}
+            </Text>
             <TouchableOpacity
-              style={styles.botonCerrarCiudad}
-              onPress={() => {
-                setMostrarCiudades(false);
-                setBusquedaCiudad("");
+              style={styles.botonAmarillo}
+              onPress={pedirTaxiManual}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.textoBoton}>
+                {buscandoRuta
+                  ? "BUSCANDO RUTA... 🔍"
+                  : `PEDIR ALLHERE 🚕 - S/ ${precioManual || "0"}.00`}
+              </Text>
+            </TouchableOpacity>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-around",
+                marginTop: 12,
               }}
             >
-              <Text style={styles.botonCerrarCiudadTexto}>Cerrar</Text>
-            </TouchableOpacity>
+              <TouchableOpacity onPress={irAHome} style={styles.botonHome}>
+                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
+                  🏠 Home
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={irAExplore} style={styles.botonHome}>
+                <Text style={{ fontSize: 16 }}>🔍 Explore</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </Modal>
-      <Modal visible={mostrarCalificacion} transparent animationType="fade">
-        <View style={styles.fondoModal}>
-          <View style={styles.cajaModal}>
-            <Text style={styles.tituloModal}>Llegaste a tu destino!</Text>
-            <Text style={{ textAlign: "center", marginBottom: 10 }}>
-              Como te trato {conductor.nombre}?
+        )}
+
+        {pestanaActiva === "ciudades" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>🏙️ Ciudades ALLHERE</Text>
+            <Text style={styles.sub}>
+              Elige tu ciudad y toca la dirección para ir al mapa con tiempo y
+              precio ALLHERE desde tu GPS:
             </Text>
+            <View style={styles.filaCiudades}>
+              {CIUDADES_ALLHERE.map((c) => (
+                <TouchableOpacity
+                  key={c.id}
+                  onPress={() => setCiudadActiva(c.id)}
+                  style={[
+                    styles.pestanaCiudad,
+                    {
+                      backgroundColor:
+                        ciudadActiva === c.id ? "#FFD700" : "#E3F2FD",
+                    },
+                  ]}
+                >
+                  <Text style={styles.textoPestana}>{c.nombre}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {ciudadActiva === "universitaria" && (
+              <View>
+                <Text
+                  style={{ fontWeight: "bold", fontSize: 16, marginBottom: 8 }}
+                >
+                  🎓 Universidades en Lima - Toca para ver sus anexos:
+                </Text>
+                {UNIVERSIDADES_ANEXOS.map((uni) => {
+                  const expandido = universidadExpandida === uni.nombre;
+                  return (
+                    <View key={uni.nombre} style={styles.tarjeta}>
+                      <TouchableOpacity
+                        onPress={() =>
+                          setUniversidadExpandida(expandido ? null : uni.nombre)
+                        }
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                        }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontWeight: "bold", fontSize: 15 }}>
+                            🎓 {uni.nombre}
+                          </Text>
+                          <Text
+                            style={{
+                              color: "#007AFF",
+                              fontWeight: "bold",
+                              marginTop: 4,
+                            }}
+                          >
+                            📍 {uni.total}{" "}
+                            {uni.total === 1 ? "anexo" : "anexos"} en Lima •{" "}
+                            {uni.desc}
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: "#666",
+                              marginTop: 2,
+                            }}
+                          >
+                            {expandido
+                              ? "▲ Toca para cerrar"
+                              : "▼ Toca para ver los anexos"}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 20 }}>
+                          {expandido ? "▲" : "▼"}
+                        </Text>
+                      </TouchableOpacity>
+                      {expandido &&
+                        uni.anexos.map((anexo, idx) => {
+                          const km = distanciaKm(
+                            puntoGPSReal.latitude,
+                            puntoGPSReal.longitude,
+                            anexo.lat,
+                            anexo.lng,
+                          );
+                          const min = Math.max(5, Math.round(km * 2.8 + 5));
+                          const precio = Math.max(
+                            7,
+                            Math.round((6 + km * 1.6) * 2) / 2,
+                          );
+                          return (
+                            <TouchableOpacity
+                              key={idx}
+                              onPress={() => elegirAnexo(anexo)}
+                              style={{
+                                backgroundColor: "#E3F2FD",
+                                padding: 10,
+                                borderRadius: 10,
+                                marginTop: 8,
+                              }}
+                            >
+                              <Text style={{ fontWeight: "bold" }}>
+                                🏫 Anexo {idx + 1}: {anexo.nombre}
+                              </Text>
+                              <Text>{anexo.direccion}</Text>
+                              <Text style={{ marginTop: 4 }}>
+                                🕒 {min} min • 📏 {km.toFixed(1)} km desde ti •
+                                💰 ALLHERE S/ {precio.toFixed(2)}
+                              </Text>
+                              <Text
+                                style={{
+                                  color: "#007AFF",
+                                  fontWeight: "bold",
+                                  marginTop: 4,
+                                }}
+                              >
+                                Toca para dibujar ruta a este anexo ➡️
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                    </View>
+                  );
+                })}
+                <Text
+                  style={{
+                    fontWeight: "bold",
+                    fontSize: 16,
+                    marginTop: 10,
+                    marginBottom: 8,
+                  }}
+                >
+                  🛒 Mercados:
+                </Text>
+              </View>
+            )}
+
+            {lugaresCiudad.map((lugar, i) => {
+              const km = distanciaKm(
+                puntoGPSReal.latitude,
+                puntoGPSReal.longitude,
+                lugar.lat,
+                lugar.lng,
+              );
+              const min = Math.max(5, Math.round(km * 2.8 + 5));
+              const precio = Math.max(7, Math.round((6 + km * 1.6) * 2) / 2);
+              return (
+                <TouchableOpacity
+                  key={i}
+                  onPress={() => {
+                    setSeleccionado(lugar);
+                    setSeleccionadoTuristico(null);
+                    setDestino(lugar.nombre);
+                    setPrecioManual(String(precio));
+                    setPestanaAnterior("ciudades");
+                    setPestanaActiva("mapa");
+                    abrirMapa(
+                      lugar.lat,
+                      lugar.lng,
+                      lugar.nombre,
+                      lugar.direccion,
+                    );
+                  }}
+                  style={styles.tarjeta}
+                >
+                  <Text style={{ fontWeight: "bold", fontSize: 15 }}>
+                    📍 {lugar.nombre}
+                  </Text>
+                  <Text>{lugar.direccion}</Text>
+                  <Text style={{ marginTop: 4 }}>
+                    🕒 {min} min • 📏 {km.toFixed(1)} km desde ti • 🚕 ALLHERE
+                    S/ {precio.toFixed(2)}
+                  </Text>
+                  <Text
+                    style={{
+                      color: "#007AFF",
+                      fontWeight: "bold",
+                      marginTop: 4,
+                    }}
+                  >
+                    Toca para dibujar ruta en el mapa ➡️
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {pestanaActiva === "agenda" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>📅 Agenda Turística - Lima</Text>
+            <Text style={styles.sub}>
+              Todo lo turístico de Lima. Toca cualquiera y se dibuja en el mapa
+              con distancia, tiempo y precio desde donde estás. Horas
+              actualizadas Dic 2026.
+            </Text>
+            <View style={styles.filaCiudades}>
+              {gruposAgenda.map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setGrupoAgenda(g)}
+                  style={[
+                    styles.pestanaCiudad,
+                    {
+                      backgroundColor:
+                        grupoAgenda === g ? "#FFD700" : "#E3F2FD",
+                    },
+                  ]}
+                >
+                  <Text style={styles.textoPestana}>
+                    {g === "Todos" ? "📅 Todos (31)" : g}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {agendaFiltrada.map((item) => {
+              const km = distanciaKm(
+                puntoGPSReal.latitude,
+                puntoGPSReal.longitude,
+                item.lat,
+                item.lng,
+              );
+              const min = Math.max(5, Math.round(km * 2.8 + 5));
+              const precio = Math.max(7, Math.round((6 + km * 1.6) * 2) / 2);
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  onPress={() => irATuristico(item)}
+                  style={styles.tarjeta}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      color: "#007AFF",
+                      fontWeight: "bold",
+                    }}
+                  >
+                    {item.grupo} • #{item.id}
+                  </Text>
+                  <Text
+                    style={{ fontWeight: "bold", fontSize: 15, marginTop: 4 }}
+                  >
+                    📍 {item.nombre}
+                  </Text>
+                  <Text>{item.desc}</Text>
+                  <Text style={{ marginTop: 4 }}>{item.direccion}</Text>
+                  <Text style={{ marginTop: 4 }}>🕐 {item.horario}</Text>
+                  <Text style={{ fontSize: 12, color: "#666" }}>
+                    📅 {item.fecha}
+                  </Text>
+                  <Text style={{ fontWeight: "bold", marginTop: 6 }}>
+                    📏 {km.toFixed(1)} km desde ti • 🕒 {min} min • 💰 ALLHERE
+                    S/ {precio.toFixed(2)}
+                  </Text>
+                  <Text
+                    style={{
+                      color: "#007AFF",
+                      fontWeight: "bold",
+                      marginTop: 4,
+                    }}
+                  >
+                    Toca para dibujar ruta en el mapa ➡️
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {pestanaActiva === "monedero" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>💰 Monedero ALLHERE</Text>
+            <Text
+              style={{ fontSize: 24, fontWeight: "bold", marginVertical: 8 }}
+            >
+              Saldo: S/ {saldoMonedero.toFixed(2)}
+            </Text>
+            <Text>Recarga con Yape 💜 - Plin 💙 - Air ✈️</Text>
+            <TouchableOpacity
+              style={styles.chipYape}
+              onPress={() => setSaldoMonedero(saldoMonedero + 10)}
+            >
+              <Text style={{ color: "#fff", fontWeight: "bold" }}>
+                💜 Recargar S/ 10 con Yape
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.chipPlin}
+              onPress={() => setSaldoMonedero(saldoMonedero + 20)}
+            >
+              <Text style={{ color: "#fff", fontWeight: "bold" }}>
+                💙 Recargar S/ 20 con Plin
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.chipAir}
+              onPress={() => setSaldoMonedero(saldoMonedero + 30)}
+            >
+              <Text style={{ color: "#fff", fontWeight: "bold" }}>
+                ✈️ Recargar S/ 30 con Air
+              </Text>
+            </TouchableOpacity>
+            <Text style={styles.label}>🧾 Historial con monedero:</Text>
+            {historial.map((h) => (
+              <View key={h.id} style={styles.filaViaje}>
+                <Text style={{ fontWeight: "bold" }}>{h.destino}</Text>
+                <Text>
+                  S/ {h.precio.toFixed(2)} • {h.fecha} • {h.estado}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {pestanaActiva === "apps" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>
+              📱 Apps de Taxi del celular - Solo iconos
+            </Text>
+            <Text style={styles.sub}>
+              Toca el icono para abrir su app y comparar tú mismo. ALLHERE no
+              pone precios de otras apps.
+            </Text>
+            {APPS_TAXI.map((app) => (
+              <TouchableOpacity
+                key={app.nombre}
+                onPress={() => Linking.openURL(app.url)}
+                style={styles.tarjeta}
+              >
+                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
+                  {app.letra} {app.nombre}
+                </Text>
+                <Text>Toca para abrir {app.nombre} y comparar tú mismo ➡️</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {pestanaActiva === "perfil" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>👤 Mi Perfil</Text>
+            <Text style={styles.label}>
+              Monedero: S/ {saldoMonedero.toFixed(2)}
+            </Text>
+            <Text style={styles.label}>Viajes totales: {historial.length}</Text>
+            <Text style={styles.label}>🧾 Historial:</Text>
+            {historial.map((h) => (
+              <View key={h.id} style={styles.filaViaje}>
+                <Text style={{ fontWeight: "bold" }}>{h.destino}</Text>
+                <Text>
+                  S/ {h.precio.toFixed(2)} • {h.fecha} • {h.estado}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {pestanaActiva === "juego" && (
+          <View style={styles.caja}>
+            <TouchableOpacity
+              onPress={volverAtras}
+              style={styles.botonVolverChico}
+            >
+              <Text style={styles.textoVolver}>← Atrás / Volver</Text>
+            </TouchableOpacity>
+            <Text style={styles.titulo}>
+              🎮 Laberinto ALLHERE - Puntos: {puntos}
+            </Text>
+            <Text style={styles.sub}>
+              Rápido! Lleva el auto azul 🚗 a recoger A-L-L-H-E-R-E. Si te sales
+              por un lado, apareces por el otro lado. Letra actual:{" "}
+              {letrasPacman[indicePacman]?.letra || "¡Completado!"}
+            </Text>
+            <View style={styles.laberinto}>
+              {LABERINTO.map((fila, y) => (
+                <View key={y} style={{ flexDirection: "row" }}>
+                  {fila.map((celda, x) => {
+                    const esAuto = posAuto.x === x && posAuto.y === y;
+                    const letraAqui = letrasPacman.find(
+                      (lp, idx) =>
+                        lp.x === x && lp.y === y && idx === indicePacman,
+                    );
+                    return (
+                      <View
+                        key={x}
+                        style={[
+                          styles.celda,
+                          {
+                            backgroundColor: esAuto
+                              ? "#FFD700"
+                              : celda === 1
+                                ? "#0A1A2F"
+                                : "#E3F2FD",
+                            borderColor: esAuto ? "#FFD700" : "#ccc",
+                            borderWidth: esAuto ? 3 : 0.5,
+                          },
+                        ]}
+                      >
+                        {esAuto && (
+                          <View>
+                            <Text style={{ fontSize: 22 }}>🚗</Text>
+                          </View>
+                        )}
+                        {!esAuto && letraAqui && (
+                          <View style={styles.letraPacman}>
+                            <Text style={{ fontWeight: "bold", color: "#000" }}>
+                              {letraAqui.letra}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
             <View
               style={{
                 flexDirection: "row",
                 justifyContent: "center",
-                marginBottom: 15,
+                gap: 10,
+                marginTop: 10,
               }}
             >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <TouchableOpacity key={n} onPress={() => setEstrellas(n)}>
-                  <Text style={{ fontSize: 38 }}>
-                    {n <= estrellas ? "ESTRELLA" : "o"}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+              <TouchableOpacity
+                style={styles.botonFlecha}
+                onPress={() => moverAuto(-1, 0)}
+              >
+                <Text style={{ fontSize: 22 }}>⬅️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.botonFlecha}
+                onPress={() => moverAuto(0, -1)}
+              >
+                <Text style={{ fontSize: 22 }}>⬆️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.botonFlecha}
+                onPress={() => moverAuto(0, 1)}
+              >
+                <Text style={{ fontSize: 22 }}>⬇️</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.botonFlecha}
+                onPress={() => moverAuto(1, 0)}
+              >
+                <Text style={{ fontSize: 22 }}>➡️</Text>
+              </TouchableOpacity>
             </View>
-            <Text
-              style={{
-                textAlign: "center",
-                marginBottom: 15,
-                fontWeight: "bold",
-              }}
-            >
-              {estrellas} estrellas
+            <Text style={{ textAlign: "center", marginTop: 8, color: "#666" }}>
+              Si te sales por derecha → apareces por izquierda. Si te sales por
+              arriba → apareces por abajo.
             </Text>
-            <TouchableOpacity
-              style={styles.botonListo}
-              onPress={enviarCalificacion}
-            >
-              <Text style={styles.botonListoTexto}>
-                ENVIAR Y VOLVER A {ciudadReal.toUpperCase()}
-              </Text>
-            </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
-    </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0A1A2F" },
-  header: {
-    paddingTop: 48,
-    paddingHorizontal: 15,
-    paddingBottom: 10,
+  inicio: {
+    flex: 1,
     backgroundColor: "#0A1A2F",
-  },
-  logo: { color: "#fff", fontSize: 26, fontWeight: "bold" },
-  logoA: { color: "#FFD700" },
-  logoH: { color: "#4FC3F7" },
-  logoAmarillo: { color: "#FFD700" },
-  subHeader: { color: "#ccc", fontSize: 13, marginTop: 2, marginBottom: 8 },
-  botonCiudad: {
-    backgroundColor: "#fff",
-    padding: 10,
-    borderRadius: 20,
     alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
   },
-  botonCiudadTexto: { fontWeight: "bold", color: "#000", fontSize: 14 },
-  mapa: { flex: 1 },
-  avisoPin: { backgroundColor: "#FFD700", padding: 10, alignItems: "center" },
-  avisoPinTexto: { fontWeight: "bold", color: "#000" },
-  botonGPS: {
-    position: "absolute",
-    top: 170,
-    right: 12,
-    backgroundColor: "#fff",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 20,
-    elevation: 5,
+  textoInicio: {
+    color: "#fff",
+    marginTop: 10,
+    textAlign: "center",
+    fontSize: 18,
   },
-  botonGPSTexto: { fontWeight: "bold", fontSize: 13 },
-  panel: {
-    backgroundColor: "#0A1A2F",
-    padding: 12,
-    paddingTop: 8,
-    paddingBottom: 28,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+  botonEntrar: {
+    backgroundColor: "#FFD700",
+    paddingHorizontal: 50,
+    paddingVertical: 16,
+    borderRadius: 30,
+    marginTop: 20,
   },
-  inputFalso: {
-    backgroundColor: "#fff",
-    padding: 13,
+  textoEntrar: { fontSize: 20, fontWeight: "bold", color: "#000" },
+  contenedor: { flex: 1, backgroundColor: "#0A1A2F" },
+  header: { flexDirection: "row", alignItems: "center", padding: 10, gap: 8 },
+  logoChico: { width: 110, height: 70, backgroundColor: "#0A1A2F" },
+  filaPestanas: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+  },
+  pestana: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20 },
+  textoPestana: { fontWeight: "bold", fontSize: 12, color: "#000" },
+  caja: { backgroundColor: "#fff", margin: 10, borderRadius: 16, padding: 14 },
+  titulo: { fontWeight: "bold", fontSize: 18, marginBottom: 10 },
+  sub: { marginBottom: 10, color: "#555" },
+  label: { fontWeight: "bold", marginTop: 10, marginBottom: 6 },
+  input: {
+    backgroundColor: "#F5F5F5",
     borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#ddd",
+  },
+  inputGris: { backgroundColor: "#E3F2FD", borderRadius: 12, padding: 12 },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
+  fila: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  botonIr: {
+    backgroundColor: "#0A1A2F",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  textoIr: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  botonAmarillo: {
+    backgroundColor: "#FFD700",
+    padding: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  textoBoton: { fontWeight: "bold", color: "#000", fontSize: 15 },
+  filaApps: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  appChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
+  filaCiudades: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 10,
+  },
+  pestanaCiudad: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  tarjeta: {
+    backgroundColor: "#fff",
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#ddd",
     marginBottom: 8,
   },
-  textoInput: { fontSize: 15, color: "#000" },
-  placeholder: { color: "#888" },
-  botonVerRuta: {
-    backgroundColor: "#fff",
-    padding: 11,
-    borderRadius: 10,
-    alignItems: "center",
-    marginBottom: 6,
+  filaViaje: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
   },
-  botonVerRutaTexto: { fontWeight: "bold", fontSize: 12, color: "#0A1A2F" },
-  botonPin: {
-    backgroundColor: "#FFD700",
-    padding: 11,
-    borderRadius: 10,
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  botonPinTexto: { fontWeight: "bold", fontSize: 12, color: "#000" },
-  distanciaPanel: {
-    color: "#FFD700",
-    fontSize: 13,
-    textAlign: "center",
-    marginBottom: 6,
-    fontWeight: "bold",
-  },
-  precios: { flexDirection: "row", gap: 8, padding: 2 },
-  cajaPrecio: {
-    flex: 1,
-    backgroundColor: "#fff",
-    padding: 8,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  tPrecio: { fontSize: 12, color: "#666" },
-  precio: { fontSize: 16, fontWeight: "bold", color: "#000" },
-  boton: {
-    backgroundColor: "#FFD700",
-    padding: 16,
+  chipYape: {
+    backgroundColor: "#7B1FA2",
+    padding: 12,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 8,
   },
-  botonTexto: { fontWeight: "bold", fontSize: 16, color: "#000" },
-  fondoModal: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+  chipPlin: {
+    backgroundColor: "#1976D2",
+    padding: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  chipAir: {
+    backgroundColor: "#0097A7",
+    padding: 12,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  textoMapa: {
+    position: "absolute",
+    top: 10,
+    left: 10,
+    backgroundColor: "#fff",
+    padding: 10,
+    borderRadius: 12,
+    fontWeight: "bold",
+  },
+  footer: { color: "#fff", textAlign: "center", padding: 16 },
+  laberinto: { alignItems: "center", marginVertical: 10 },
+  celda: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
     justifyContent: "center",
-    padding: 20,
   },
-  cajaModal: { backgroundColor: "#fff", borderRadius: 15, padding: 15 },
-  tituloModal: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 10,
-    textAlign: "center",
-  },
-  tituloHistorial: {
-    color: "#FFD700",
-    fontWeight: "bold",
-    marginBottom: 6,
-    marginTop: 4,
-  },
-  buscadorCiudad: {
-    backgroundColor: "#f0f0f0",
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 8,
-    fontSize: 15,
-    color: "#000",
-  },
-  botonIrCiudad: {
+  letraPacman: {
     backgroundColor: "#FFD700",
-    padding: 13,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: "center",
+    justifyContent: "center",
+  },
+  botonFlecha: { backgroundColor: "#E3F2FD", padding: 12, borderRadius: 12 },
+  cajaConductorViaje: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
     marginBottom: 10,
   },
-  botonIrCiudadTexto: { fontWeight: "bold", color: "#000", fontSize: 15 },
-  ciudadItem: {
-    padding: 13,
-    borderRadius: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  ciudadItemActivo: { backgroundColor: "#FFD700" },
-  ciudadItemTexto: { fontSize: 16, fontWeight: "bold" },
-  botonCerrarCiudad: {
-    backgroundColor: "#0A1A2F",
-    padding: 12,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 10,
-  },
-  botonCerrarCiudadTexto: { color: "#fff", fontWeight: "bold" },
-  fondoFlotante: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "flex-end",
-  },
-  cajaFlotante: {
-    backgroundColor: "#0A1A2F",
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 16,
-    paddingBottom: 28,
-  },
-  tituloFlotante: { color: "#fff", fontSize: 19, fontWeight: "bold" },
-  subFlotante: { color: "#FFD700", fontSize: 13, marginBottom: 10 },
-  inputReal: {
-    backgroundColor: "#fff",
-    color: "#000",
-    padding: 14,
-    borderRadius: 12,
-    fontSize: 16,
-    marginBottom: 8,
-  },
-  sugerencia: {
-    backgroundColor: "#fff",
-    padding: 12,
-    borderRadius: 8,
-    marginBottom: 5,
-  },
-  detalleSugerencia: { fontSize: 12, color: "#666" },
-  distanciaTexto: {
-    color: "#fff",
-    fontSize: 14,
-    marginVertical: 8,
-    textAlign: "center",
-  },
-  botonListo: {
+  botonVolver: {
     backgroundColor: "#FFD700",
-    padding: 14,
-    borderRadius: 12,
-    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
-  botonListoTexto: { fontWeight: "bold", fontSize: 16, color: "#000" },
-  panelViaje: {
-    backgroundColor: "#0A1A2F",
-    padding: 14,
-    paddingBottom: 28,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  tituloViaje: {
-    color: "#FFD700",
-    fontSize: 17,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  conductorNombre: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  conductorAuto: { color: "#ccc", textAlign: "center", marginBottom: 8 },
-  detalleViaje: {
-    color: "#fff",
-    textAlign: "center",
+  textoVolver: { fontWeight: "bold", color: "#000", fontSize: 14 },
+  botonVolverChico: {
+    backgroundColor: "#FFD700",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    alignSelf: "flex-start",
     marginBottom: 10,
-    lineHeight: 20,
   },
-  botonCompartir: {
-    backgroundColor: "#fff",
-    padding: 13,
-    borderRadius: 12,
-    alignItems: "center",
-    marginBottom: 8,
+  botonHome: {
+    backgroundColor: "#E3F2FD",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
   },
-  botonCompartirTexto: { fontWeight: "bold", color: "#000" },
-  botonLlegue: {
-    backgroundColor: "#FFD700",
-    padding: 14,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  botonLlegueTexto: { fontWeight: "bold", color: "#000" },
 });

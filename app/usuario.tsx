@@ -1,21 +1,20 @@
 import * as Location from "expo-location";
 import { useEffect, useRef, useState } from "react";
 import {
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 
-// PERU + MUNDO
 const CIUDADES = [
   { nombre: "Lima", lat: -12.0464, lon: -77.0428 },
   { nombre: "Arequipa", lat: -16.409, lon: -71.5375 },
@@ -39,7 +38,6 @@ const CIUDADES = [
   { nombre: "Moquegua", lat: -17.1939, lon: -70.9358 },
   { nombre: "Huanuco", lat: -9.9306, lon: -76.2422 },
   { nombre: "Madre de Dios - Puerto Maldonado", lat: -12.6, lon: -69.1833 },
-  // MUNDO
   { nombre: "Madrid, España", lat: 40.4168, lon: -3.7038 },
   { nombre: "Barcelona, España", lat: 41.3874, lon: 2.1686 },
   { nombre: "Ciudad de Mexico, Mexico", lat: 19.4326, lon: -99.1332 },
@@ -100,10 +98,20 @@ export default function App() {
   const [estrellas, setEstrellas] = useState(5);
   const [buscando, setBuscando] = useState(false);
   const [modoPin, setModoPin] = useState<"origen" | "destino" | null>(null);
+  // JUEGO
+  const [puntosJuego, setPuntosJuego] = useState(0);
+  const [tiempoJuego, setTiempoJuego] = useState(30);
+  const [jugando, setJugando] = useState(false);
+  const [posAuto, setPosAuto] = useState(40);
+  const [mensajeJuego, setMensajeJuego] = useState("");
+  const [ganoDescuento, setGanoDescuento] = useState(false);
   const [conductor] = useState({
     nombre: "Carlos Quispe",
-    auto: "Toyota Yaris Blanco",
+    auto: "Toyota Yaris",
+    tipoAuto: "Sedan",
+    color: "Blanco",
     placa: "B-123-ABC",
+    tipoServicio: "Economico",
   });
 
   const centrarEnMiUbicacion = (coords: any) => {
@@ -148,6 +156,47 @@ export default function App() {
     })();
   }, []);
 
+  // TIMER DEL JUEGO
+  useEffect(() => {
+    if (!jugando) return;
+    if (tiempoJuego <= 0) {
+      setJugando(false);
+      if (puntosJuego >= 20) {
+        setMensajeJuego("¡GANASTE! S/ 2 de descuento");
+        setGanoDescuento(true);
+      } else {
+        setMensajeJuego(
+          `Casi! Hiciste ${puntosJuego} puntos. Te faltaron ${20 - puntosJuego}. ¡Inténtalo otra vez!`,
+        );
+        setGanoDescuento(false);
+      }
+      return;
+    }
+    const t = setTimeout(() => setTiempoJuego(tiempoJuego - 1), 1000);
+    return () => clearTimeout(t);
+  }, [jugando, tiempoJuego]);
+
+  const iniciarJuego = () => {
+    setPuntosJuego(0);
+    setTiempoJuego(30);
+    setMensajeJuego("");
+    setGanoDescuento(false);
+    setPosAuto(40);
+    setJugando(true);
+  };
+
+  const tocarAuto = () => {
+    if (!jugando) return;
+    const nuevos = puntosJuego + 1;
+    setPuntosJuego(nuevos);
+    setPosAuto(Math.floor(Math.random() * 75));
+    if (nuevos >= 20) {
+      setJugando(false);
+      setMensajeJuego("¡GANASTE! S/ 2 de descuento");
+      setGanoDescuento(true);
+    }
+  };
+
   const estoyEnEstaCiudad = ciudad === ciudadReal;
   const ciudadesFiltradas =
     busquedaCiudad.trim() === ""
@@ -164,14 +213,12 @@ export default function App() {
     longitude: ciudadActual.lon,
   };
 
-  // BUSCADOR MUNDIAL - SIN CANDADO DE KM, BUSCA EN TODO EL MUNDO
   const buscarCoordenadas = async (texto: string) => {
     if (!texto || texto.length < 4) return null;
     let corregido = texto
       .replace(/cajuide/gi, "Cahuide")
       .replace(/av\./gi, "Avenida ")
       .replace(/^av /gi, "Avenida ");
-    // 1ro intenta con la ciudad que elegiste, 2do en todo el mundo
     const intentos = [
       `${corregido} ${ciudad}`,
       `${corregido}, ${ciudad}`,
@@ -185,7 +232,6 @@ export default function App() {
         );
         let d1 = await r1.json();
         if (d1.features && d1.features[0]) {
-          // Photon ya ordena por cercania a la ciudad, agarra el 1ro
           const c = d1.features[0].geometry.coordinates;
           return { latitude: c[1], longitude: c[0] };
         }
@@ -205,7 +251,6 @@ export default function App() {
     return null;
   };
 
-  // BUSCAR CUALQUIER CIUDAD DEL MUNDO, AUNQUE NO ESTE EN LA LISTA
   const buscarCiudadMundo = async () => {
     if (!busquedaCiudad.trim()) return;
     if (ciudadesFiltradas.length > 0) {
@@ -433,12 +478,17 @@ export default function App() {
     }
     await verRutaEnMapa();
     setViajeActivo(true);
+    setPuntosJuego(0);
+    setTiempoJuego(30);
+    setMensajeJuego("");
+    setGanoDescuento(false);
+    setJugando(false);
   };
 
   const compartirRuta = async () => {
     try {
       await Share.share({
-        message: `Estoy viajando con ALLHERE en ${ciudad} De: ${origen} A: ${destino} Conductor: ${conductor.nombre} - ${conductor.auto} ${conductor.placa} Distancia: ${distancia.toFixed(1)} km - Precio: S/ ${precioEconomico}`,
+        message: `Estoy viajando con ALLHERE en ${ciudad} De: ${origen} A: ${destino} Conductor: ${conductor.nombre} - ${conductor.auto} ${conductor.color} ${conductor.tipoAuto} Placa: ${conductor.placa} Tipo: ${conductor.tipoServicio} Distancia: ${distancia.toFixed(1)} km - Precio: S/ ${precioEconomico}`,
       });
     } catch (e) {}
   };
@@ -446,6 +496,7 @@ export default function App() {
   const terminarYCalificar = () => {
     setViajeActivo(false);
     setMostrarCalificacion(true);
+    setJugando(false);
   };
 
   const enviarCalificacion = () => {
@@ -484,6 +535,9 @@ export default function App() {
   const precioEconomico = (distancia * 2.5 + 5).toFixed(2);
   const precioPremium = (distancia * 4 + 8).toFixed(2);
   const precioMoto = (distancia * 1.5 + 3).toFixed(2);
+  const precioFinal = ganoDescuento
+    ? Math.max(0, parseFloat(precioEconomico) - 2).toFixed(2)
+    : precioEconomico;
   const abrirFlotante = (campo: "origen" | "destino") => {
     setEditando(campo);
     setFlotante(true);
@@ -501,12 +555,6 @@ export default function App() {
           A donde vamos en {ciudad}?{" "}
           {estoyEnEstaCiudad ? "" : "Estas pidiendo para otra ciudad del mundo"}
         </Text>
-        <TouchableOpacity
-          style={styles.botonCiudad}
-          onPress={() => setMostrarCiudades(true)}
-        >
-          <Text style={styles.botonCiudadTexto}>{ciudad} - Cambiar ciudad</Text>
-        </TouchableOpacity>
       </View>
       {modoPin && (
         <View style={styles.avisoPin}>
@@ -611,20 +659,85 @@ export default function App() {
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.panelViaje}>
+        <ScrollView style={styles.panelViaje}>
           <Text style={styles.tituloViaje}>Tu conductor viene en camino</Text>
           <Text style={styles.conductorNombre}>
             {conductor.nombre} - 4.9 estrellas
           </Text>
-          <Text style={styles.conductorAuto}>
-            {conductor.auto} - {conductor.placa}
-          </Text>
+          <View style={styles.cajaPrecioViaje}>
+            <Text style={styles.precioViajeLabel}>
+              PRECIO TOTAL - {conductor.tipoServicio.toUpperCase()}
+              {ganoDescuento ? " - CON DESCUENTO" : ""}
+            </Text>
+            <Text style={styles.precioViaje}>S/ {precioFinal}</Text>
+            <Text style={styles.distanciaViaje}>
+              {distancia.toFixed(1)} km {ganoDescuento ? "- Ganaste S/ 2" : ""}
+            </Text>
+          </View>
+          <View style={styles.cajaAuto}>
+            <Text style={styles.textoAuto}>🚗 Auto: {conductor.auto}</Text>
+            <Text style={styles.textoAuto}>
+              Tipo de auto: {conductor.tipoAuto}
+            </Text>
+            <Text style={styles.textoAuto}>Color: {conductor.color}</Text>
+            <Text style={styles.textoAuto}>Placa: {conductor.placa}</Text>
+            <Text style={styles.textoAuto}>
+              Movilidad: {conductor.tipoServicio} - {conductor.tipoAuto}
+            </Text>
+          </View>
           <Text style={styles.detalleViaje}>
             De: {origen}
             {"\n"}A: {destino}
-            {"\n"}
-            {distancia.toFixed(1)} km - S/ {precioEconomico}
           </Text>
+
+          {/* JUEGO - RECUADRO RECTANGULAR */}
+          <View style={styles.cajaJuego}>
+            <Text style={styles.tituloJuego}>
+              🎮 JUEGO: ATRAPA EL AUTO DORADO
+            </Text>
+            <Text style={styles.subJuego}>
+              Toca el auto 20 veces en 30 segundos y gana S/ 2 de descuento
+            </Text>
+            <View style={styles.filaJuego}>
+              <Text style={styles.puntosJuego}>Puntos: {puntosJuego} / 20</Text>
+              <Text style={styles.tiempoJuego}>Tiempo: {tiempoJuego}s</Text>
+            </View>
+            {!jugando && mensajeJuego === "" && (
+              <TouchableOpacity
+                style={styles.botonJuego}
+                onPress={iniciarJuego}
+              >
+                <Text style={styles.botonJuegoTexto}>▶ EMPEZAR JUEGO</Text>
+              </TouchableOpacity>
+            )}
+            {jugando && (
+              <View style={styles.pistaJuego}>
+                <TouchableOpacity
+                  onPress={tocarAuto}
+                  style={[styles.autoJuego, { left: `${posAuto}%` }]}
+                >
+                  <Text style={styles.autoEmoji}>🚗</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {mensajeJuego !== "" && (
+              <View>
+                <Text style={styles.mensajeJuego}>{mensajeJuego}</Text>
+                <TouchableOpacity
+                  style={styles.botonJuego}
+                  onPress={iniciarJuego}
+                >
+                  <Text style={styles.botonJuegoTexto}>🔄 JUGAR OTRA VEZ</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {jugando && (
+              <Text style={styles.instruccionJuego}>
+                ¡Toca el auto dorado, rápido!
+              </Text>
+            )}
+          </View>
+
           <TouchableOpacity
             style={styles.botonCompartir}
             onPress={compartirRuta}
@@ -639,7 +752,7 @@ export default function App() {
           >
             <Text style={styles.botonLlegueTexto}>YA LLEGUE - CALIFICAR</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       )}
       <Modal visible={flotante} transparent animationType="slide">
         <KeyboardAvoidingView
@@ -712,7 +825,7 @@ export default function App() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
-      <Modal visible={mostrarCiudades} transparent animationType="fade">
+      <Modal visible={false} transparent animationType="fade">
         <View style={styles.fondoModal}>
           <View style={styles.cajaModal}>
             <Text style={styles.tituloModal}>
@@ -831,7 +944,7 @@ const styles = StyleSheet.create({
   logo: { color: "#fff", fontSize: 26, fontWeight: "bold" },
   logoA: { color: "#FFD700" },
   logoH: { color: "#4FC3F7" },
-  logoAmarillo: { color: "#FFD700" },
+  logoAmarillo: { color: "#4FC3F7" },
   subHeader: { color: "#ccc", fontSize: 13, marginTop: 2, marginBottom: 8 },
   botonCiudad: {
     backgroundColor: "#fff",
@@ -1039,4 +1152,93 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   botonLlegueTexto: { fontWeight: "bold", color: "#000" },
+  cajaPrecioViaje: {
+    backgroundColor: "#FFD700",
+    borderRadius: 12,
+    padding: 12,
+    alignItems: "center",
+    marginVertical: 10,
+  },
+  precioViajeLabel: { fontWeight: "bold", fontSize: 12, color: "#000" },
+  precioViaje: { fontWeight: "bold", fontSize: 28, color: "#000" },
+  distanciaViaje: { fontSize: 13, color: "#000" },
+  cajaAuto: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+  },
+  textoAuto: {
+    fontSize: 15,
+    color: "#000",
+    fontWeight: "bold",
+    marginBottom: 2,
+  },
+  cajaJuego: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 3,
+    borderColor: "#FFD700",
+  },
+  tituloJuego: {
+    fontSize: 15,
+    fontWeight: "bold",
+    color: "#000",
+    textAlign: "center",
+  },
+  subJuego: {
+    fontSize: 12,
+    color: "#666",
+    textAlign: "center",
+    marginVertical: 5,
+  },
+  filaJuego: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginVertical: 5,
+  },
+  puntosJuego: { fontWeight: "bold", fontSize: 16, color: "#000" },
+  tiempoJuego: { fontWeight: "bold", fontSize: 16, color: "red" },
+  botonJuego: {
+    backgroundColor: "#4FC3F7",
+    padding: 12,
+    borderRadius: 10,
+    alignItems: "center",
+    marginTop: 5,
+  },
+  botonJuegoTexto: { fontWeight: "bold", color: "#fff", fontSize: 15 },
+  pistaJuego: {
+    backgroundColor: "#E3F2FD",
+    height: 70,
+    borderRadius: 10,
+    position: "relative",
+    overflow: "hidden",
+    marginTop: 5,
+  },
+  autoJuego: {
+    position: "absolute",
+    top: 10,
+    width: 60,
+    height: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFD700",
+    borderRadius: 10,
+  },
+  autoEmoji: { fontSize: 32 },
+  mensajeJuego: {
+    textAlign: "center",
+    fontWeight: "bold",
+    fontSize: 15,
+    color: "#000",
+    marginVertical: 8,
+  },
+  instruccionJuego: {
+    textAlign: "center",
+    color: "#000",
+    marginTop: 5,
+    fontWeight: "bold",
+  },
 });

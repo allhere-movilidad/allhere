@@ -1,1801 +1,2048 @@
 import { useAudioPlayer } from "expo-audio";
-import { useEffect, useState } from "react";
+import * as Location from "expo-location";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Image,
-  Linking,
-  SafeAreaView,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import MapView, { Callout, Circle, Marker, Polyline } from "react-native-maps";
 
-// ============ 2 y 3 - MAPA RUTA CURVA REAL - YA NO 2 LÍNEAS RECTAS ============
-function MapaRuta({ desde, hasta, distrito }: any) {
-  // Curva con 25 puntitos - se ve como ruta de verdad, no recta
-  const puntosCurva = [];
-  for (let i = 0; i <= 25; i++) {
-    const t = i / 25;
-    // Curva: de izquierda-abajo a derecha-arriba con panza en el medio
-    const x = 30 + t * 230;
-    const y = 140 - Math.sin(t * Math.PI) * 70 - t * 50;
-    puntosCurva.push({ x, y });
-  }
+const AVENIDAS_PRINCIPALES: any = {
+  abancay: {
+    nombre: "Avenida Abancay",
+    distrito: "Lima Cercado",
+    lat: -12.0465,
+    lon: -77.0225,
+  },
+  arequipa: {
+    nombre: "Avenida Arequipa",
+    distrito: "Lima",
+    lat: -12.0715,
+    lon: -77.0345,
+  },
+  javierprado: {
+    nombre: "Avenida Javier Prado",
+    distrito: "San Isidro",
+    lat: -12.0885,
+    lon: -77.0245,
+  },
+  tacna: {
+    nombre: "Avenida Tacna",
+    distrito: "Lima Cercado",
+    lat: -12.0445,
+    lon: -77.0335,
+  },
+  grau: {
+    nombre: "Avenida Grau",
+    distrito: "La Victoria",
+    lat: -12.0605,
+    lon: -77.0235,
+  },
+};
+const LUGARES_RAPIDOS = [
+  {
+    nombre: "Estacion La Cultura",
+    distrito: "San Borja",
+    lat: -12.0879,
+    lon: -77.0055,
+  },
+  {
+    nombre: "Mercado Unicachi Comas",
+    distrito: "Comas",
+    lat: -11.9475,
+    lon: -77.0495,
+  },
+  {
+    nombre: "Mercado Unicachi Villa",
+    distrito: "Villa El Salvador",
+    lat: -12.2132,
+    lon: -76.9375,
+  },
+  {
+    nombre: "Museo Cementerio Barrios Altos",
+    distrito: "Barrios Altos",
+    lat: -12.0455,
+    lon: -77.0085,
+  },
+];
+const PALABRA_ALLHERE = ["A", "L", "L", "H", "E", "R", "E"];
+const PALABRA_OLJIER = ["O", "L", "J", "I", "E", "R"];
+const calcularKm = (a: any, b: any) => {
+  const R = 6371;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const s =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((a.latitude * Math.PI) / 180) *
+      Math.cos((b.latitude * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+};
+const limpiar = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "");
+const LABERINTO = [
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  [1, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  [1, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+  [1, 0, 1, 0, 0, 0, 0, 1, 0, 1],
+  [1, 0, 0, 0, 1, 1, 0, 0, 0, 1],
+  [1, 1, 1, 0, 0, 0, 0, 1, 0, 1],
+  [1, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+];
+const crearBolas = (palabras: string[], nivel: number) => {
+  const posiciones = [
+    { x: 4, y: 8 },
+    { x: 28, y: 52 },
+    { x: 52, y: 8 },
+    { x: 74, y: 52 },
+    { x: 10, y: 68 },
+    { x: 38, y: 68 },
+    { x: 64, y: 20 },
+    { x: 20, y: 20 },
+    { x: 45, y: 45 },
+    { x: 68, y: 68 },
+    { x: 5, y: 40 },
+    { x: 80, y: 30 },
+    { x: 35, y: 5 },
+  ];
+  return palabras.map((letra, i) => ({
+    id: i,
+    letra,
+    color:
+      nivel === 1
+        ? i % 2 === 0
+          ? "#FFD700"
+          : "#00E5FF"
+        : nivel === 2
+          ? "#FF6D00"
+          : i < 7
+            ? "#FFD700"
+            : "#00E5FF",
+    x: posiciones[i % posiciones.length].x,
+    y: posiciones[i % posiciones.length].y,
+    vx: (i % 2 === 0 ? 1 : -1) * (1 + nivel * 0.3),
+    vy: (i % 3 === 0 ? 1 : -1) * (1 + nivel * 0.3),
+    acertada: false,
+  }));
+};
+const AutoDibujo = ({ colorNombre }: any) => {
+  const colorAuto =
+    colorNombre === "Blanco"
+      ? "#FFFFFF"
+      : colorNombre === "Negro"
+        ? "#222222"
+        : colorNombre === "Rojo"
+          ? "#FF3B30"
+          : colorNombre === "Azul"
+            ? "#1976D2"
+            : "#FFFFFF";
+  const colorTexto = colorNombre === "Blanco" ? "#000" : "#FFF";
   return (
-    <View
-      style={{
-        height: 210,
-        borderRadius: 12,
-        marginVertical: 8,
-        backgroundColor: "#D6EAF8",
-        overflow: "hidden",
-        borderWidth: 1,
-        borderColor: "#B0C4FF",
-      }}
-    >
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
       <View
         style={{
-          position: "absolute",
-          top: 40,
-          left: 0,
-          right: 0,
-          height: 18,
-          backgroundColor: "#fff",
+          width: 74,
+          height: 34,
+          backgroundColor: colorAuto,
+          borderWidth: 2,
+          borderColor: "#000",
+          borderRadius: 10,
+          justifyContent: "center",
+          alignItems: "center",
+          position: "relative",
         }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: 110,
-          left: 0,
-          right: 0,
-          height: 18,
-          backgroundColor: "#FFE08A",
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: 60,
-          width: 16,
-          backgroundColor: "#fff",
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: 200,
-          width: 16,
-          backgroundColor: "#FFB0B0",
-        }}
-      />
-      {/* RUTA CURVA - 25 PUNTOS AZULES */}
-      {puntosCurva.map((p, i) => (
+      >
         <View
-          key={i}
           style={{
-            position: "absolute",
-            left: p.x,
-            top: p.y,
-            width: 12,
-            height: 12,
-            backgroundColor: "#007AFF",
+            width: 44,
+            height: 14,
+            backgroundColor: colorAuto,
+            borderWidth: 2,
+            borderColor: "#000",
             borderRadius: 6,
-            borderWidth: 1,
-            borderColor: "#fff",
+            marginTop: -16,
           }}
         />
-      ))}
-      {/* ORIGEN - DONDE ESTÁ EL USUARIO */}
-      <View
-        style={{
-          position: "absolute",
-          left: 10,
-          top: 130,
-          backgroundColor: "#007AFF",
-          padding: 6,
-          borderRadius: 20,
-          borderWidth: 2,
-          borderColor: "#fff",
-        }}
-      >
-        <Text style={{ color: "#fff", fontSize: 11, fontWeight: "bold" }}>
-          📍 TÚ - {desde}
-        </Text>
-      </View>
-      {/* DESTINO - A DONDE VA */}
-      <View
-        style={{
-          position: "absolute",
-          right: 10,
-          top: 15,
-          backgroundColor: "#FF4444",
-          padding: 6,
-          borderRadius: 20,
-          borderWidth: 2,
-          borderColor: "#fff",
-          maxWidth: 170,
-        }}
-      >
-        <Text style={{ color: "#fff", fontSize: 11, fontWeight: "bold" }}>
-          🎯 {hasta || "LARCOMAR"}
-        </Text>
-        <Text style={{ color: "#fff", fontSize: 9 }}>
-          {distrito || "Miraflores"}
-        </Text>
-      </View>
-      <Text
-        style={{
-          position: "absolute",
-          bottom: 8,
-          left: 8,
-          fontSize: 10,
-          backgroundColor: "#fff",
-          padding: 3,
-          borderRadius: 6,
-        }}
-      >
-        Google • Ruta curva • {desde} → {hasta}
-      </Text>
-    </View>
-  );
-}
-
-// ============ 5 - JUEGO ARREGLADO - AHORA SÍ SE MUEVE ============
-function JuegoCarrito() {
-  const [x, setX] = useState(120);
-  const [baches, setBaches] = useState([
-    { id: 1, x: 100, y: 0 },
-    { id: 2, x: 200, y: -150 },
-  ]);
-  const [puntos, setPuntos] = useState(0);
-  const [vivo, setVivo] = useState(false);
-  const [empezado, setEmpezado] = useState(false);
-
-  useEffect(() => {
-    if (!vivo) return;
-    const t = setInterval(() => {
-      setBaches((prev) => {
-        const nuevos = prev.map((b) => ({ ...b, y: b.y + 10 }));
-        // Si chocó
-        nuevos.forEach((b) => {
-          if (b.y > 150 && b.y < 195 && Math.abs(b.x - x) < 35) setVivo(false);
-        });
-        if (nuevos[0].y > 260)
-          return [
-            { id: Math.random(), x: 20 + Math.random() * 220, y: -20 },
-            { id: Math.random(), x: 20 + Math.random() * 220, y: -170 },
-          ];
-        return nuevos;
-      });
-      setPuntos((p) => p + 1);
-    }, 60);
-    return () => clearInterval(t);
-  }, [vivo, x]);
-
-  const jugar = () => {
-    setPuntos(0);
-    setX(120);
-    setBaches([
-      { id: 1, x: 100, y: 0 },
-      { id: 2, x: 200, y: -150 },
-    ]);
-    setVivo(true);
-    setEmpezado(true);
-  };
-
-  return (
-    <View
-      style={{
-        height: 280,
-        backgroundColor: "#111",
-        borderRadius: 12,
-        overflow: "hidden",
-        marginVertical: 8,
-      }}
-    >
-      <Text
-        style={{
-          color: "#fff",
-          textAlign: "center",
-          marginTop: 6,
-          fontWeight: "bold",
-        }}
-      >
-        🚗 PUNTOS: {puntos} {!vivo && empezado ? "💥 ¡CHOCASTE!" : ""}
-      </Text>
-      {!empezado || !vivo ? (
-        <TouchableOpacity
-          onPress={jugar}
+        <Text
           style={{
-            backgroundColor: "#FFD700",
-            padding: 12,
-            borderRadius: 10,
-            alignSelf: "center",
-            marginTop: 70,
+            fontSize: 10,
+            fontWeight: "bold",
+            color: colorTexto,
+            marginTop: 2,
           }}
         >
-          <Text style={{ fontWeight: "bold" }}>
-            {!empezado ? "▶️ ¡JUGAR AHORA!" : "🔄 JUGAR DE NUEVO"}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
-      {vivo &&
-        baches.map((b) => (
-          <View
-            key={b.id}
-            style={{
-              position: "absolute",
-              left: b.x,
-              top: b.y,
-              width: 42,
-              height: 22,
-              backgroundColor: "#000",
-              borderWidth: 2,
-              borderColor: "#FFD700",
-              borderRadius: 10,
-            }}
-          />
-        ))}
-      {vivo && (
+          ALLHERE
+        </Text>
         <View
           style={{
             position: "absolute",
-            left: x,
-            top: 175,
-            width: 52,
-            height: 34,
-            backgroundColor: "#FFD700",
+            bottom: -6,
+            left: 8,
+            width: 16,
+            height: 16,
+            backgroundColor: "#000",
             borderRadius: 8,
-            alignItems: "center",
-            justifyContent: "center",
           }}
-        >
-          <Text style={{ fontSize: 24 }}>🚕</Text>
-        </View>
-      )}
-      <View
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          flexDirection: "row",
-        }}
-      >
-        <TouchableOpacity
-          onPressIn={() => vivo && setX((v) => Math.max(10, v - 45))}
+        />
+        <View
           style={{
-            flex: 1,
-            backgroundColor: "#00D4FF",
-            padding: 18,
-            alignItems: "center",
-            borderRightWidth: 2,
-            borderColor: "#111",
+            position: "absolute",
+            bottom: -6,
+            right: 8,
+            width: 16,
+            height: 16,
+            backgroundColor: "#000",
+            borderRadius: 8,
           }}
-        >
-          <Text style={{ fontSize: 28 }}>◀️</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPressIn={() => vivo && setX((v) => Math.min(230, v + 45))}
-          style={{
-            flex: 1,
-            backgroundColor: "#00D4FF",
-            padding: 18,
-            alignItems: "center",
-          }}
-        >
-          <Text style={{ fontSize: 28 }}>▶️</Text>
-        </TouchableOpacity>
+        />
       </View>
     </View>
   );
-}
+};
+const buscarConCelular = async (
+  texto: string,
+  ciudadActual: string,
+  paisActual: string,
+) => {
+  const textoBusqueda = limpiar(texto).includes("ucal")
+    ? "Universidad de Ciencias y Artes de America Latina Av La Molina 3755 La Molina Lima Peru"
+    : `${texto}, ${ciudadActual}, ${paisActual}`;
+  try {
+    const res: any = await Location.geocodeAsync(textoBusqueda);
+    if (res && res.length > 0)
+      return {
+        latitude: res[0].latitude,
+        longitude: res[0].longitude,
+        distrito: res[0].district || res[0].city || ciudadActual,
+        nombre: texto,
+        direccionReal: `${res[0].street || ""} ${res[0].streetNumber || ""} ${res[0].district || ""}`,
+      };
+  } catch (e) {}
+  try {
+    const res2: any = await Location.geocodeAsync(texto);
+    if (res2 && res2.length > 0)
+      return {
+        latitude: res2[0].latitude,
+        longitude: res2[0].longitude,
+        distrito: res2[0].district || ciudadActual,
+        nombre: texto,
+      };
+  } catch (e) {}
+  return null;
+};
 
-export default function Index() {
-  const audioInicio = useAudioPlayer(require("../assets/allhereinicio.mp3"));
-  const audioFelicidades = useAudioPlayer(require("../assets/felicidades.mp3"));
-  const audioCarga = useAudioPlayer(require("../assets/cargaya.mp3"));
-  const audioMientras = useAudioPlayer(require("../assets/mientras.mp3"));
-  const audioUnMinuto = useAudioPlayer(require("../assets/unminuto.mp3"));
-
-  const [prendido, setPrendido] = useState(false);
-  const [vista, setVista] = useState("inicio");
-  const [ciudad, setCiudad] = useState("LIMA - SURCO");
-  const [enLinea, setEnLinea] = useState(true);
-  const [saldo, setSaldo] = useState(245);
-  const [puntos, setPuntos] = useState(850);
-  const [categoria, setCategoria] = useState("👑 PREMIUM");
-  const [plazo, setPlazo] = useState("12 días");
-  const [chk1, setChk1] = useState(false);
-  const [chk2, setChk2] = useState(false);
-  const [chk3, setChk3] = useState(false);
-  const [seg, setSeg] = useState(24);
-  const [cajaActiva, setCajaActiva] = useState("");
-  const [archivoTaxis, setArchivoTaxis] = useState("Ningún archivo todavía");
-  const [archivoMonedero, setArchivoMonedero] = useState(
-    "Ningún archivo todavía",
+export default function App() {
+  const mapRef = useRef<MapView>(null);
+  const playerInicio = useAudioPlayer(require("../assets/allhereinicio.mp3"));
+  const playerLlegaste = useAudioPlayer(require("../assets/llegaste.mp3"));
+  const playerFelicidadesLlegaste = useAudioPlayer(
+    require("../assets/felicidades_llegaste.mp3"),
   );
-  const [destino, setDestino] = useState("");
-  const [distritoDestino, setDistritoDestino] = useState("Miraflores");
-  const [resultados, setResultados] = useState<any[]>([]);
-  const [califPasajero, setCalifPasajero] = useState(0);
-  const [viajeActivo, setViajeActivo] = useState<any>(null);
-  const [viajesHoy, setViajesHoy] = useState(8);
-  const [gananciaHoy, setGananciaHoy] = useState(245);
-  const [msgRecarga, setMsgRecarga] = useState("");
-  const [puntosJuego, setPuntosJuego] = useState(0);
-  const [tiempoJuego, setTiempoJuego] = useState(30);
-  const [jugando, setJugando] = useState(false);
-  const [posMoneda, setPosMoneda] = useState({ top: 50, left: 100 });
-  // 4 - CASILLA PRECIO USUARIO
-  const [precioUsuario, setPrecioUsuario] = useState("15");
-  const [solicitudes, setSolicitudes] = useState([
-    {
-      nombre: "María G. ⭐ 4.9",
-      detalle: "128 viajes • Comité Surco ✅",
-      desde: "Benavides",
-      hasta: "Larcomar",
-      distrito: "Miraflores",
-      km: "4.2 km • 12 min",
-      precio: 15,
-    },
-    {
-      nombre: "Juan P. ⭐ 4.8",
-      detalle: "86 viajes • Comité Surco ✅",
-      desde: "Caminos del Inca",
-      hasta: "Jockey Plaza",
-      distrito: "Surco",
-      km: "3.8 km • 10 min",
-      precio: 18,
-    },
-    {
-      nombre: "Lucía R. ⭐ 5.0",
-      detalle: "210 viajes • Comité Surco ✅",
-      desde: "Av. Primavera",
-      hasta: "Parque Kennedy",
-      distrito: "Miraflores",
-      km: "5.1 km • 15 min",
-      precio: 20,
-    },
-  ]);
-
-  // 1 - BUSCADOR ARREGLADO: TRAE TODAS LAS DIRECCIONES CON DISTRITO
-  const buscarDirecciones = async (texto: string) => {
-    setDestino(texto);
-    if (texto.length < 3) {
-      setResultados([]);
-      return;
-    }
+  const playerMientras = useAudioPlayer(require("../assets/mientras.mp3"));
+  const playerUnMinuto = useAudioPlayer(require("../assets/unminuto.mp3"));
+  const detenerTodos = () => {
     try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(texto + ", Lima, Peru")}&format=json&addressdetails=1&limit=20&countrycodes=pe`,
-        { headers: { "User-Agent": "AllHereApp" } },
-      );
-      const datos = await res.json();
-      setResultados(datos);
+      playerInicio.pause();
+      playerLlegaste.pause();
+      playerFelicidadesLlegaste.pause();
+      playerMientras.pause();
+      playerUnMinuto.pause();
     } catch (e) {}
   };
-  // Saca distrito real de cada resultado
-  const sacarDistrito = (item: any) =>
-    item.address?.city_district ||
-    item.address?.suburb ||
-    item.address?.town ||
-    item.address?.village ||
-    item.address?.neighbourhood ||
-    item.address?.city ||
-    "Lima";
-
-  const empezarJuego = () => {
-    setPuntosJuego(0);
-    setTiempoJuego(30);
-    setJugando(true);
-    setPosMoneda({
-      top: 40 + Math.random() * 80,
-      left: 40 + Math.random() * 180,
-    });
+  const sonarInicio = () => {
+    try {
+      detenerTodos();
+      playerInicio.seekTo(0);
+      playerInicio.play();
+    } catch (e) {}
   };
+  const sonar = (cual: string) => {
+    try {
+      detenerTodos();
+      if (cual === "llegaste") {
+        playerLlegaste.seekTo(0);
+        playerLlegaste.play();
+      }
+      if (cual === "felicidadesLlegaste") {
+        playerFelicidadesLlegaste.seekTo(0);
+        playerFelicidadesLlegaste.play();
+      }
+      if (cual === "mientras") {
+        playerMientras.seekTo(0);
+        playerMientras.play();
+      }
+      if (cual === "unminuto") {
+        playerUnMinuto.seekTo(0);
+        playerUnMinuto.play();
+      }
+    } catch (e) {}
+  };
+
+  const [mostrarInicio, setMostrarInicio] = useState(true);
+  const [ciudad, setCiudad] = useState("Lima");
+  const [ciudadReal, setCiudadReal] = useState("Lima");
+  const [paisReal, setPaisReal] = useState("Peru");
+  const [ubicacion, setUbicacion] = useState<any>(null);
+  const [origen, setOrigen] = useState("");
+  const [destino, setDestino] = useState("");
+  const [distritoDestino, setDistritoDestino] = useState("");
+  const [referenciaDestino, setReferenciaDestino] = useState("");
+  const [destinoCoord, setDestinoCoord] = useState<any>(null);
+  const [origenCoord, setOrigenCoord] = useState<any>(null);
+  const [sugerencias, setSugerencias] = useState<any[]>([]);
+  const [sugerenciasOrigen, setSugerenciasOrigen] = useState<any[]>([]);
+  const [distancia, setDistancia] = useState(0);
+  const [ruta, setRuta] = useState<any[]>([]);
+  const [flotante, setFlotante] = useState(false);
+  const [editando, setEditando] = useState<"origen" | "destino">("destino");
+  const [viajeActivo, setViajeActivo] = useState(false);
+  const [mostrarCalificacion, setMostrarCalificacion] = useState(false);
+  const [estrellas, setEstrellas] = useState(5);
+  const [comentario, setComentario] = useState("");
+  // ✅ JUEGO - SOLO PUNTOS, SIN DINERO
+  const [nivel, setNivel] = useState(1);
+  const [puntos, setPuntos] = useState(0);
+  const [letras, setLetras] = useState<any[]>(
+    crearBolas(["●", "●", "●", "●", "●", "●", "●"], 1),
+  );
+  const [indiceActual, setIndiceActual] = useState(0);
+  const [tiempoJuego, setTiempoJuego] = useState(30);
+  const [jugando, setJugando] = useState(false);
+  const [mensajeJuego, setMensajeJuego] = useState("");
+  const [posAuto, setPosAuto] = useState({ x: 1, y: 1 });
+  const [letrasPacman, setLetrasPacman] = useState<any[]>([]);
+  const [indicePacman, setIndicePacman] = useState(0);
+  const [historial, setHistorial] = useState<any[]>([
+    {
+      texto: "Estacion La Cultura",
+      distrito: "San Borja",
+      lat: -12.0879,
+      lon: -77.0055,
+    },
+  ]);
+  const [conductor] = useState({
+    nombre: "Carlos Quispe",
+    auto: "Toyota Yaris",
+    tipoAuto: "Sedan",
+    color: "Blanco",
+    placa: "B-123-ABC",
+    tipoServicio: "Economico",
+    foto: null as any,
+    iniciales: "CQ",
+  });
+  const ultimoDestinoRef = useRef("");
+  const centrarEnMiUbicacion = (coords: any) => {
+    setTimeout(() => {
+      mapRef.current?.animateToRegion(
+        {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
+        },
+        1200,
+      );
+    }, 500);
+  };
+  useEffect(() => {
+    (async () => {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return;
+      let loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      const coords = {
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+      };
+      setUbicacion(coords);
+      setOrigenCoord(coords);
+      let dir: any = await Location.reverseGeocodeAsync(coords);
+      if (dir && dir[0]) {
+        const d = dir[0];
+        setOrigen(
+          `${d.street || ""} ${d.streetNumber || ""} ${d.district || d.subregion || ""}`.trim() ||
+            "Mi ubicacion actual",
+        );
+        if (d.city) {
+          setCiudadReal(d.city);
+          setCiudad(d.city);
+        }
+        if (d.country) setPaisReal(d.country);
+      }
+      centrarEnMiUbicacion(coords);
+    })();
+  }, []);
+  useEffect(() => {
+    if (mostrarInicio) {
+      const t = setTimeout(() => sonarInicio(), 500);
+      return () => clearTimeout(t);
+    }
+  }, [mostrarInicio]);
+  const dibujarRutaExacta = async (o: any, d: any) => {
+    if (!o || !d) return;
+    setDistancia(calcularKm(o, d));
+    setRuta([o, d]);
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${o.longitude},${o.latitude};${d.longitude},${d.latitude}?overview=full&geometries=geojson`;
+      const r = await fetch(url);
+      const data = await r.json();
+      if (data.routes && data.routes[0]) {
+        const coords = data.routes[0].geometry.coordinates.map((c: any) => ({
+          latitude: c[1],
+          longitude: c[0],
+        }));
+        setRuta(coords);
+        const kmReal = data.routes[0].distance / 1000;
+        if (kmReal > 0) setDistancia(kmReal);
+      }
+    } catch (e) {}
+    setTimeout(() => {
+      mapRef.current?.fitToCoordinates([o, d], {
+        edgePadding: { top: 60, right: 50, bottom: 60, left: 50 },
+        animated: true,
+      });
+    }, 600);
+  };
+  useEffect(() => {
+    if (origenCoord && destinoCoord)
+      dibujarRutaExacta(origenCoord, destinoCoord);
+  }, [origenCoord, destinoCoord]);
   useEffect(() => {
     if (!jugando) return;
     if (tiempoJuego <= 0) {
       setJugando(false);
+      setMensajeJuego(`⏰ Tiempo! Nivel ${nivel} - ${indiceActual} letras`);
       return;
     }
     const t = setTimeout(() => setTiempoJuego(tiempoJuego - 1), 1000);
     return () => clearTimeout(t);
-  }, [tiempoJuego, jugando]);
-  const atraparMoneda = () => {
-    setPuntosJuego(puntosJuego + 1);
-    setPosMoneda({
-      top: 30 + Math.random() * 90,
-      left: 30 + Math.random() * 190,
+  }, [jugando, tiempoJuego]);
+  useEffect(() => {
+    if (!jugando || nivel === 4) return;
+    const mover = setInterval(() => {
+      setLetras((prev) =>
+        prev.map((l) => {
+          if (l.acertada) return l;
+          let nx = l.x + l.vx;
+          let ny = l.y + l.vy;
+          let nvx = l.vx,
+            nvy = l.vy;
+          if (nx <= 0 || nx >= 75) {
+            nvx = -nvx;
+            nx = Math.max(0, Math.min(75, nx));
+          }
+          if (ny <= 0 || ny >= 65) {
+            nvy = -nvy;
+            ny = Math.max(0, Math.min(65, ny));
+          }
+          return { ...l, x: nx, y: ny, vx: nvx, vy: nvy };
+        }),
+      );
+    }, 70);
+    return () => clearInterval(mover);
+  }, [jugando, nivel]);
+  const iniciarJuego = (nivelNuevo?: number) => {
+    const n = nivelNuevo || nivel;
+    setNivel(n);
+    setMensajeJuego("");
+    setTiempoJuego(n === 4 ? 60 : 30);
+    setIndiceActual(0);
+    setIndicePacman(0);
+    if (n === 1) {
+      setLetras(crearBolas(["●", "●", "●", "●", "●", "●", "●"], 1));
+    }
+    if (n === 2) {
+      setLetras(crearBolas(PALABRA_OLJIER, 2));
+    }
+    if (n === 3) {
+      setLetras(crearBolas([...PALABRA_ALLHERE, ...PALABRA_OLJIER], 3));
+    }
+    if (n === 4) {
+      setPosAuto({ x: 1, y: 1 });
+      setLetrasPacman([
+        { letra: "A", x: 3, y: 1 },
+        { letra: "L", x: 7, y: 1 },
+        { letra: "L", x: 1, y: 3 },
+        { letra: "H", x: 5, y: 3 },
+        { letra: "E", x: 8, y: 4 },
+        { letra: "R", x: 3, y: 6 },
+        { letra: "E", x: 7, y: 6 },
+      ]);
+    }
+    setJugando(true);
+    sonar("mientras");
+  };
+  const tocarLetra = (id: number) => {
+    if (!jugando) return;
+    const letraTocada = letras.find((l) => l.id === id);
+    if (!letraTocada || letraTocada.acertada) return;
+    if (nivel === 1) {
+      setLetras((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, acertada: true } : l)),
+      );
+      const nuevo = indiceActual + 1;
+      setIndiceActual(nuevo);
+      if (nuevo >= 7) {
+        setJugando(false);
+        setPuntos((p) => p + 100);
+        setMensajeJuego("🎉 NIVEL 1 LISTO! +100 PUNTOS - Ahora viene OLJIER");
+        setTimeout(() => iniciarJuego(2), 1200);
+      }
+      return;
+    }
+    const palabraEsperada =
+      nivel === 2 ? PALABRA_OLJIER : [...PALABRA_ALLHERE, ...PALABRA_OLJIER];
+    if (letraTocada.letra === palabraEsperada[indiceActual]) {
+      setLetras((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, acertada: true } : l)),
+      );
+      const nuevo = indiceActual + 1;
+      setIndiceActual(nuevo);
+      if (nivel === 2 && nuevo >= 6) {
+        setJugando(false);
+        setPuntos((p) => p + 200);
+        setMensajeJuego("🎉 OLJIER COMPLETO! +200 PUNTOS");
+        setTimeout(() => iniciarJuego(3), 1200);
+      }
+      if (nivel === 3 && nuevo >= 13) {
+        setJugando(false);
+        setPuntos((p) => p + 300);
+        setMensajeJuego("🏆 ¡ERES CRACK! +300 PUNTOS - Ahora PACMAN");
+        setTimeout(() => iniciarJuego(4), 1200);
+      }
+    } else {
+      setTiempoJuego((t) => Math.max(0, t - 2));
+      setLetras((prev) =>
+        prev.map((l) =>
+          l.id === id ? { ...l, vx: -l.vx * 1.5, vy: -l.vy * 1.5 } : l,
+        ),
+      );
+      setMensajeJuego(`❌ Esa no, toca la "${palabraEsperada[indiceActual]}"`);
+      setTimeout(() => setMensajeJuego(""), 1000);
+    }
+  };
+  const moverPacman = (dx: number, dy: number) => {
+    if (!jugando || nivel !== 4) return;
+    const nx = posAuto.x + dx;
+    const ny = posAuto.y + dy;
+    if (nx < 0 || nx >= 10 || ny < 0 || ny >= 8) return;
+    if (LABERINTO[ny][nx] === 1) {
+      setMensajeJuego("🧱 ¡Pared! Busca otro camino");
+      setTimeout(() => setMensajeJuego(""), 800);
+      return;
+    }
+    setPosAuto({ x: nx, y: ny });
+    const letraEnPos = letrasPacman[indicePacman];
+    if (letraEnPos && letraEnPos.x === nx && letraEnPos.y === ny) {
+      const nuevo = indicePacman + 1;
+      setIndicePacman(nuevo);
+      if (nuevo >= 7) {
+        setJugando(false);
+        setPuntos((p) => p + 500);
+        setMensajeJuego("🏆 ¡GANASTE PACMAN! +500 PUNTOS");
+      }
+    }
+  };
+  const guardarHistorial = (item: any) => {
+    if (!item) return;
+    setHistorial((prev) => {
+      const sin = prev.filter(
+        (h) => h.texto.toLowerCase() !== item.texto.toLowerCase(),
+      );
+      return [item, ...sin].slice(0, 5);
     });
   };
-  useEffect(() => {
-    const t = setInterval(() => setSeg((s) => (s <= 0 ? 24 : s - 1)), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const sonar = (player: any) => {
+  const buscarCoordenadas = async (texto: string) => {
+    const clave = limpiar(texto);
+    for (let k in AVENIDAS_PRINCIPALES) {
+      if (clave.includes(k)) {
+        const a = AVENIDAS_PRINCIPALES[k];
+        return {
+          latitude: a.lat,
+          longitude: a.lon,
+          distrito: a.distrito,
+          nombre: a.nombre,
+        };
+      }
+    }
+    for (let l of LUGARES_RAPIDOS) {
+      const nl = limpiar(l.nombre);
+      const palabras = nl.split(" ").filter((w) => w.length > 3);
+      let c = 0;
+      for (let p of palabras) if (clave.includes(p)) c++;
+      if (c >= 2)
+        return {
+          latitude: l.lat,
+          longitude: l.lon,
+          distrito: l.distrito,
+          nombre: l.nombre,
+        };
+    }
+    const resCel: any = await buscarConCelular(texto, ciudadReal, paisReal);
+    if (resCel) return resCel;
     try {
-      player.seekTo(0);
-      player.play();
+      const r = await fetch(
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(texto + " " + ciudadReal)}&limit=3&lang=es`,
+      );
+      const d = await r.json();
+      if (d.features && d.features.length > 0) {
+        const f = d.features[0];
+        return {
+          latitude: f.geometry.coordinates[1],
+          longitude: f.geometry.coordinates[0],
+          distrito: f.properties.district || ciudadReal,
+          nombre: f.properties.name || texto,
+        };
+      }
+    } catch (e) {}
+    return null;
+  };
+  const irAMiUbicacion = async () => {
+    if (ubicacion) {
+      centrarEnMiUbicacion(ubicacion);
+      return;
+    }
+    let loc = await Location.getCurrentPositionAsync({});
+    const coords = {
+      latitude: loc.coords.latitude,
+      longitude: loc.coords.longitude,
+    };
+    setUbicacion(coords);
+    centrarEnMiUbicacion(coords);
+  };
+  const verDestinoEnMapa = () => {
+    if (destinoCoord && origenCoord)
+      mapRef.current?.fitToCoordinates([origenCoord, destinoCoord], {
+        edgePadding: { top: 60, right: 50, bottom: 60, left: 50 },
+        animated: true,
+      });
+    else if (destinoCoord)
+      mapRef.current?.animateToRegion(
+        {
+          latitude: destinoCoord.latitude,
+          longitude: destinoCoord.longitude,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
+        },
+        1000,
+      );
+  };
+  const buscarSugerencias = async (texto: string, esOrigen: boolean) => {
+    if (esOrigen) {
+      setOrigen(texto);
+      setOrigenCoord(null);
+    } else {
+      setDestino(texto);
+      if (texto !== ultimoDestinoRef.current) {
+        setDestinoCoord(null);
+        setRuta([]);
+        setDistancia(0);
+        setDistritoDestino("");
+        setReferenciaDestino("");
+      }
+    }
+    if (texto.length < 2) {
+      if (esOrigen) setSugerenciasOrigen([]);
+      else setSugerencias([]);
+      return;
+    }
+    const clave = limpiar(texto);
+    if (clave.includes("ucal")) {
+      const resCel: any = await buscarConCelular("Ucal", ciudadReal, paisReal);
+      if (resCel) {
+        const una = [
+          {
+            place_id: "ucal-google",
+            lat: resCel.latitude,
+            lon: resCel.longitude,
+            display_name: `Ucal - La Molina - ${resCel.direccionReal || "Av. La Molina 3755"}`,
+            distrito: "La Molina",
+            nombre: "Ucal",
+          },
+        ];
+        if (esOrigen) setSugerenciasOrigen(una);
+        else setSugerencias(una);
+        return;
+      }
+    }
+    const locales: any[] = [];
+    for (let k in AVENIDAS_PRINCIPALES) {
+      if (clave.includes(k)) {
+        const a = AVENIDAS_PRINCIPALES[k];
+        locales.push({
+          place_id: "av-" + k,
+          lat: a.lat,
+          lon: a.lon,
+          display_name: `${a.nombre} - ${a.distrito} (Principal)`,
+          distrito: a.distrito,
+          nombre: a.nombre,
+        });
+      }
+    }
+    for (let l of LUGARES_RAPIDOS) {
+      const nl = limpiar(l.nombre);
+      const palabras = nl.split(" ").filter((w) => w.length > 3);
+      let c = 0;
+      for (let p of palabras) if (clave.includes(p)) c++;
+      if (c >= 1)
+        locales.push({
+          place_id: "local-" + l.nombre,
+          lat: l.lat,
+          lon: l.lon,
+          display_name: `${l.nombre} - ${l.distrito}`,
+          distrito: l.distrito,
+          nombre: l.nombre,
+        });
+    }
+    const hist = historial
+      .filter((h) => limpiar(h.texto).includes(clave))
+      .map((h) => ({
+        place_id: "hist-" + h.texto,
+        lat: h.lat,
+        lon: h.lon,
+        display_name: `${h.texto} - ${h.distrito}`,
+        distrito: h.distrito,
+        nombre: h.texto,
+      }));
+    const combinados = [...locales, ...hist];
+    if (combinados.length > 0) {
+      if (esOrigen) setSugerenciasOrigen(combinados);
+      else setSugerencias(combinados);
+      return;
+    }
+    const resCel: any = await buscarConCelular(texto, ciudadReal, paisReal);
+    if (resCel) {
+      const una = [
+        {
+          place_id: "cel-" + texto,
+          lat: resCel.latitude,
+          lon: resCel.longitude,
+          display_name: `${texto} - ${resCel.direccionReal || resCel.distrito}`,
+          distrito: resCel.distrito,
+          nombre: texto,
+        },
+      ];
+      if (esOrigen) setSugerenciasOrigen(una);
+      else setSugerencias(una);
+      return;
+    }
+  };
+  const elegirDestino = async (item: any) => {
+    const coord = {
+      latitude: parseFloat(item.lat),
+      longitude: parseFloat(item.lon),
+    };
+    const nombreElegido = item.nombre || item.display_name.split("-")[0].trim();
+    setDestino(nombreElegido);
+    ultimoDestinoRef.current = nombreElegido;
+    setDistritoDestino(item.distrito || "");
+    setReferenciaDestino(`${item.display_name || nombreElegido}`);
+    setDestinoCoord(coord);
+    setRuta([]);
+    setDistancia(0);
+    setSugerencias([]);
+    guardarHistorial({
+      texto: nombreElegido,
+      distrito: item.distrito || ciudadReal,
+      lat: coord.latitude,
+      lon: coord.longitude,
+    });
+    setTimeout(() => {
+      if (origenCoord) dibujarRutaExacta(origenCoord, coord);
+      else
+        mapRef.current?.animateToRegion(
+          { ...coord, latitudeDelta: 0.015, longitudeDelta: 0.015 },
+          1000,
+        );
+    }, 300);
+  };
+  const elegirOrigen = async (item: any) => {
+    const coord = {
+      latitude: parseFloat(item.lat),
+      longitude: parseFloat(item.lon),
+    };
+    setOrigen(item.nombre || item.display_name.split("-")[0].trim());
+    setOrigenCoord(coord);
+    setSugerenciasOrigen([]);
+    mapRef.current?.animateToRegion(
+      { ...coord, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+      1000,
+    );
+  };
+  const cerrarFlotante = async () => {
+    setFlotante(false);
+    setSugerencias([]);
+    setSugerenciasOrigen([]);
+    if (destino && (destino !== ultimoDestinoRef.current || !destinoCoord)) {
+      const c: any = await buscarCoordenadas(destino);
+      if (c) {
+        ultimoDestinoRef.current = destino;
+        setDestinoCoord(c);
+        setDistritoDestino(c.distrito || "");
+        setReferenciaDestino(`${c.direccionReal || c.nombre} - ${c.distrito}`);
+        if (origenCoord) dibujarRutaExacta(origenCoord, c);
+      } else {
+        Alert.alert("ALLHERE", `No encontré "${destino}" en ${ciudadReal}.`);
+      }
+    }
+    if (origen && !origenCoord) {
+      const c2: any = await buscarCoordenadas(origen);
+      if (c2) setOrigenCoord(c2);
+    }
+  };
+  const pedir = async () => {
+    if (!origen || !destino) {
+      Alert.alert("ALLHERE", "Falta tu origen o destino");
+      return;
+    }
+    let dCoord = destinoCoord;
+    let oCoord = origenCoord;
+    if (!dCoord || destino !== ultimoDestinoRef.current) {
+      const c: any = await buscarCoordenadas(destino);
+      if (c) {
+        dCoord = c;
+        ultimoDestinoRef.current = destino;
+        setDestinoCoord(c);
+        setDistritoDestino(c.distrito || "");
+        setReferenciaDestino(`${c.direccionReal || c.nombre} - ${c.distrito}`);
+      } else {
+        Alert.alert(
+          "ALLHERE",
+          `No encontré "${destino}". Toca una opción de la lista.`,
+        );
+        return;
+      }
+    }
+    if (!oCoord) {
+      const c2: any = await buscarCoordenadas(origen);
+      if (c2) {
+        oCoord = c2;
+        setOrigenCoord(c2);
+      } else if (ubicacion) {
+        oCoord = ubicacion;
+        setOrigenCoord(oCoord);
+      }
+    }
+    if (oCoord && dCoord) dibujarRutaExacta(oCoord, dCoord);
+    setViajeActivo(true);
+    setNivel(1);
+    setLetras(crearBolas(["●", "●", "●", "●", "●", "●", "●"], 1));
+    setIndiceActual(0);
+    setTiempoJuego(30);
+    setMensajeJuego("");
+    setJugando(false);
+  };
+  const cancelarViaje = () => {
+    Alert.alert("Cancelar viaje", "¿Seguro?", [
+      { text: "No", style: "cancel" },
+      {
+        text: "Si",
+        style: "destructive",
+        onPress: () => {
+          setViajeActivo(false);
+          setJugando(false);
+          setDestino("");
+          ultimoDestinoRef.current = "";
+          setDestinoCoord(null);
+          setRuta([]);
+          setDistancia(0);
+          setDistritoDestino("");
+        },
+      },
+    ]);
+  };
+  const compartirRuta = async () => {
+    try {
+      await Share.share({
+        message: `Estoy viajando con ALLHERE De: ${origen} A: ${destino} - ${distritoDestino}`,
+      });
     } catch (e) {}
   };
-  const prender = () => {
-    sonar(audioInicio);
+  const terminarYCalificar = () => {
+    setViajeActivo(false);
+    setJugando(false);
+    detenerTodos();
+    playerFelicidadesLlegaste.seekTo(0);
+    playerFelicidadesLlegaste.play();
     setTimeout(() => {
-      setPrendido(true);
-      sonar(audioFelicidades);
-    }, 2200);
+      setMostrarCalificacion(true);
+    }, 1200);
   };
-  const abrirMapaReal = () =>
-    Linking.openURL(
-      `https://www.google.com/maps/dir/C.+La+Habana,+Surco/${encodeURIComponent(destino || "Larcomar,+Miraflores")}`,
-    );
-
-  // ============ 6 - AUDIOS CORRECTOS ============
-  // RECARGASTE solo cuando recarga conductor
-  const recargar = (monto: number, medio: string) => {
-    setSaldo(saldo + monto);
-    setPuntos(puntos + 10);
-    setMsgRecarga(`🎉 ¡FELICIDADES RECARGASTE! S/ ${monto} por ${medio}`);
-    sonar(audioCarga);
-  };
-  // PASAJERO PIDE -> VA AL CONDUCTOR AUTOMÁTICO
-  const pedirTaxi = () => {
-    const precio = parseInt(precioUsuario) || 15;
-    const nuevo = {
-      nombre: "TÚ - Pasajero ⭐ 5.0",
-      detalle: "Tu pedido • Ahora • ¡NUEVO!",
-      desde: "C. La Habana",
-      hasta: destino || "Larcomar",
-      distrito: distritoDestino,
-      km: "4.2 km • 12 min",
-      precio,
-    };
-    setSolicitudes((prev) => [nuevo, ...prev]);
-    setViajeActivo({ ...nuevo, estado: "ESPERANDO CONDUCTOR" });
+  const enviarCalificacion = () => {
+    setMostrarCalificacion(false);
     Alert.alert(
-      "¡Taxi Pedido!",
-      `Pediste por S/ ${precio} a ${destino}. Ya le llegó al conductor.`,
+      "Gracias!",
+      `Calificaste a ${conductor.nombre} con ${estrellas} estrellas.`,
     );
+    setComentario("");
+    setCiudad(ciudadReal);
+    setDestino("");
+    ultimoDestinoRef.current = "";
+    setDestinoCoord(null);
+    setRuta([]);
+    setDistancia(0);
+    setOrigenCoord(ubicacion);
+    setDistritoDestino("");
+    if (ubicacion)
+      Location.reverseGeocodeAsync(ubicacion).then((dir: any) => {
+        if (dir[0])
+          setOrigen(
+            `${dir[0].street || ""} ${dir[0].streetNumber || ""} ${dir[0].district || ""}`.trim(),
+          );
+      });
+    if (ubicacion) centrarEnMiUbicacion(ubicacion);
   };
-  // CONDUCTOR ACEPTA -> SUENA "MIENTRAS ESPERAS DIVIÉRTETE CON OLJIER"
-  const aceptar = (
-    nombre: string,
-    monto: number,
-    desde: string,
-    hasta: string,
-    distrito: string,
-  ) => {
-    setViajeActivo({
-      nombre,
-      desde,
-      hasta,
-      distrito,
-      precio: monto,
-      estado: "CONDUCTOR EN CAMINO",
-    });
-    setSolicitudes((prev) => prev.filter((s) => s.nombre !== nombre));
-    sonar(audioMientras);
-    Alert.alert(
-      "¡Aceptado!",
-      `Vas por ${nombre} - S/ ${monto} a ${hasta} - ${distrito}`,
-    );
+  const precioEconomico = (distancia * 2.5 + 5).toFixed(2);
+  const precioPremium = (distancia * 4 + 8).toFixed(2);
+  const precioMoto = (distancia * 1.5 + 3).toFixed(2);
+  const abrirFlotante = (campo: "origen" | "destino") => {
+    setEditando(campo);
+    setFlotante(true);
   };
-  // FALTA 1 MIN -> SUENA "ALLHERE ESTÁ A UN MINUTO"
-  const faltaUnMinuto = () => {
-    sonar(audioUnMinuto);
-    Alert.alert("¡A 1 minuto!", "AllHere está a un minuto de llegar.");
-    if (viajeActivo)
-      setViajeActivo({ ...viajeActivo, estado: "A 1 MINUTO - YA LLEGA" });
-  };
-  // LLEGA -> SUENA "LLEGASTE A TU DESTINO" (felicidades)
-  const terminarViaje = () => {
-    if (!viajeActivo) return;
-    const monto = viajeActivo.precio || 15;
-    setSaldo((s) => s + monto);
-    setPuntos((p) => Math.min(1000, p + 10));
-    setViajesHoy((v) => v + 1);
-    setGananciaHoy((g) => g + monto);
-    setViajeActivo({ ...viajeActivo, estado: "LLEGASTE A TU DESTINO" });
-    sonar(audioFelicidades);
-    Alert.alert("¡Llegaste a tu destino!", `Ganaste S/ ${monto} - Califícalo.`);
-  };
-  const calificarPasajero = (estrellas: number) => {
-    setCalifPasajero(estrellas);
-    sonar(audioFelicidades);
-    Alert.alert("¡Gracias!", `Calificaste con ${estrellas} estrellas ⭐`);
-    setViajeActivo(null);
-  };
-  const revisarCategoria = (c1: boolean, c2: boolean, c3: boolean) => {
-    const tot = (c1 ? 1 : 0) + (c2 ? 1 : 0) + (c3 ? 1 : 0);
-    if (tot === 0) setCategoria("👑 PREMIUM");
-    else if (tot === 1) setCategoria("🚗 AUTO SIMPLE");
-    else setCategoria("🟡 EN REVISIÓN");
-  };
-  const subirAppTaxis = () => {
-    setCajaActiva("taxi");
-    sonar(audioFelicidades);
-    Alert.alert("📂 App Taxis", "¿Qué quieres subir?", [
-      {
-        text: "📱 APK",
-        onPress: () => {
-          setArchivoTaxis("✅ app-taxis.apk - 12 MB");
-          Alert.alert("¡Listo!", "Se subió app-taxis.apk");
-        },
-      },
-      {
-        text: "📄 PDF",
-        onPress: () => {
-          setArchivoTaxis("✅ documento-taxis.pdf");
-          Alert.alert("¡Listo!", "Se subió");
-        },
-      },
-      { text: "Cancelar", style: "cancel" },
-    ]);
-  };
-  const subirMonedero = () => {
-    setCajaActiva("monedero");
-    sonar(audioCarga);
-    Alert.alert("💰 Monedero", "¿Qué quieres subir?", [
-      {
-        text: "💰 Monedero",
-        onPress: () => {
-          setArchivoMonedero("✅ monedero-allhere.pdf");
-          Alert.alert("¡Listo!", "Se subió");
-        },
-      },
-      {
-        text: "📸 Captura Yape/Plin",
-        onPress: () => {
-          setArchivoMonedero("✅ captura-yape.jpg");
-          Alert.alert("¡Listo!", "Se subió");
-        },
-      },
-      { text: "Cancelar", style: "cancel" },
-    ]);
-  };
+  const palabraActual =
+    nivel === 1
+      ? "● ● ● ● ● ● ●"
+      : nivel === 2
+        ? PALABRA_OLJIER.map((l, i) => (i < indiceActual ? l : "_")).join(" ")
+        : nivel === 3
+          ? [...PALABRA_ALLHERE, ...PALABRA_OLJIER]
+              .map((l, i) => (i < indiceActual ? l : "_"))
+              .join(" ")
+          : PALABRA_ALLHERE.map((l, i) => (i < indicePacman ? l : "_")).join(
+              " ",
+            );
+  const tituloNivel =
+    nivel === 1
+      ? "NIVEL 1 - ATRAPA LAS BOLAS"
+      : nivel === 2
+        ? "NIVEL 2 - ATRAPA OLJIER"
+        : nivel === 3
+          ? "NIVEL 3 - ALLHERE + OLJIER"
+          : "NIVEL 4 - PACMAN - TU AUTO AZUL";
 
-  if (!prendido) {
+  if (mostrarInicio) {
     return (
-      <SafeAreaView style={styles.prendido}>
+      <View style={styles.inicio}>
         <Image
-          source={require("../assets/images/allhereinicio.png")}
-          style={{ width: 280, height: 280, borderRadius: 30 }}
+          source={require("../assets/images/allhere.png")}
+          style={styles.logoReal}
           resizeMode="contain"
         />
-        <Text style={styles.tituloPrendido}>ALLHERE</Text>
-        <Text style={{ color: "#B0C4FF", marginTop: 6 }}>
-          Tu app de taxis • Hecha en Perú 🇵🇪
-        </Text>
-        <TouchableOpacity style={styles.btnPrender} onPress={prender}>
-          <Text style={{ fontWeight: "bold", fontSize: 16 }}>
-            🔑 PRENDER ALLHERE
-          </Text>
+        <TouchableOpacity
+          style={styles.botonEntrar}
+          onPress={() => {
+            setMostrarInicio(false);
+            if (ubicacion) centrarEnMiUbicacion(ubicacion);
+          }}
+        >
+          <Text style={styles.botonEntrarTexto}>ENTRAR →</Text>
         </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
-
-  if (vista === "inicio") {
-    return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#F2F2F2" }}>
-        <MapaRuta
-          desde="C. La Habana"
-          hasta={destino || "Larcomar"}
-          distrito={distritoDestino}
-        />
-        <ScrollView style={{ backgroundColor: "#F2F2F2" }}>
-          <View
-            style={{
-              backgroundColor: "#fff",
-              margin: 10,
-              borderRadius: 16,
-              padding: 12,
-            }}
-          >
-            <TouchableOpacity
-              style={{
-                backgroundColor: "#F2F2F2",
-                padding: 14,
-                borderRadius: 12,
-                flexDirection: "row",
-                alignItems: "center",
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontSize: 20 }}>🔍 </Text>
-              <Text style={{ fontWeight: "bold", fontSize: 20 }}>
-                ¿A dónde y por cuánto?
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginTop: 14,
-              }}
-              onPress={() => {
-                setDestino("Institución Educativa Micaela Bastidas");
-                setDistritoDestino("Ate");
-                setVista("pasajero");
-              }}
-            >
-              <Text style={{ fontSize: 18, marginRight: 10 }}>🕒</Text>
-              <View>
-                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
-                  Institución Edu...caela Bastidas
-                </Text>
-                <Text style={{ color: "#666" }}>Comercial, Ate</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginTop: 12,
-              }}
-              onPress={() => {
-                setDestino("Hospital Jorge...les Corpancho");
-                setDistritoDestino("Santa Anita");
-                setVista("pasajero");
-              }}
-            >
-              <Text style={{ fontSize: 18, marginRight: 10 }}>🕒</Text>
-              <View>
-                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
-                  Hospital Jorge...les Corpancho
-                </Text>
-                <Text style={{ color: "#666" }}>
-                  Carretera Central, Santa Anita
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-          <View style={{ flexDirection: "row", marginHorizontal: 10, gap: 8 }}>
-            <TouchableOpacity
-              style={{
-                flex: 1.2,
-                backgroundColor: "#F5F0E6",
-                borderRadius: 16,
-                padding: 12,
-                height: 170,
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontWeight: "bold", fontSize: 15 }}>
-                Viajes en la ciudad
-              </Text>
-              <Text
-                style={{ fontSize: 60, textAlign: "center", marginTop: 20 }}
-              >
-                🚗
-              </Text>
-              <Text
-                style={{ textAlign: "center", fontSize: 11, color: "#666" }}
-              >
-                🚖 PEDIR TAXI
-              </Text>
-            </TouchableOpacity>
-            <View style={{ flex: 1, gap: 8 }}>
-              <TouchableOpacity
-                style={{
-                  backgroundColor: "#F5F0E6",
-                  borderRadius: 16,
-                  padding: 10,
-                  height: 81,
-                }}
-                onPress={() => setVista("pasajero")}
-              >
-                <Text style={{ fontWeight: "bold" }}>Entregas</Text>
-                <Text style={{ fontSize: 30, textAlign: "right" }}>📦</Text>
-              </TouchableOpacity>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <TouchableOpacity
-                  style={{
-                    flex: 1,
-                    backgroundColor: "#F5F0E6",
-                    borderRadius: 12,
-                    padding: 8,
-                    alignItems: "center",
-                  }}
-                  onPress={() => setVista("pasajero")}
-                >
-                  <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-                    Marketplace
-                  </Text>
-                  <Text style={{ fontSize: 28 }}>🛍️</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={{
-                    flex: 1,
-                    backgroundColor: "#F5F0E6",
-                    borderRadius: 12,
-                    padding: 8,
-                    alignItems: "center",
-                  }}
-                  onPress={() => setVista("pasajero")}
-                >
-                  <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-                    Pedir comida
-                  </Text>
-                  <Text style={{ fontSize: 28 }}>🍔</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-          <View style={{ flexDirection: "row", margin: 10, gap: 8 }}>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#fff",
-                borderRadius: 14,
-                padding: 8,
-                alignItems: "center",
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontSize: 36 }}>🚚</Text>
-              <Text style={{ fontWeight: "bold", fontSize: 12 }}>Flete</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#fff",
-                borderRadius: 14,
-                padding: 8,
-                alignItems: "center",
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontSize: 36 }}>🧳</Text>
-              <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-                Ciudad ...
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#fff",
-                borderRadius: 14,
-                padding: 8,
-                alignItems: "center",
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontSize: 36 }}>🍟</Text>
-              <Text style={{ fontWeight: "bold", fontSize: 12 }}>McDonal</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#fff",
-                borderRadius: 14,
-                padding: 8,
-                alignItems: "center",
-              }}
-              onPress={() => setVista("pasajero")}
-            >
-              <Text style={{ fontSize: 36 }}>🏪</Text>
-              <Text style={{ fontWeight: "bold", fontSize: 12 }}>Tambo</Text>
-            </TouchableOpacity>
-          </View>
-          <View
-            style={{
-              flexDirection: "row",
-              marginHorizontal: 10,
-              marginBottom: 10,
-              gap: 6,
-            }}
-          >
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#0A0F2E",
-                padding: 12,
-                borderRadius: 12,
-              }}
-              onPress={() => setVista("conductor")}
-            >
-              <Text
-                style={{
-                  color: "#fff",
-                  fontWeight: "bold",
-                  textAlign: "center",
-                }}
-              >
-                👤 SOY CONDUCTOR
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                flex: 1,
-                backgroundColor: "#FF6B00",
-                padding: 12,
-                borderRadius: 12,
-              }}
-              onPress={() => setVista("admin")}
-            >
-              <Text
-                style={{
-                  color: "#fff",
-                  fontWeight: "bold",
-                  textAlign: "center",
-                }}
-              >
-                🛡️ SOY ADMIN
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#0A0F2E" }}>
-      <ScrollView style={{ backgroundColor: "#EAF2FF" }}>
-        <View style={styles.top}>
-          <TouchableOpacity onPress={() => setVista("inicio")}>
-            <Text style={{ color: "#fff", fontSize: 20 }}>←</Text>
-          </TouchableOpacity>
-          <Image
-            source={require("../assets/images/allhere.png")}
-            style={{ width: 52, height: 32, borderRadius: 8 }}
-            resizeMode="contain"
-          />
-          <View style={{ flex: 1, marginLeft: 8 }}>
-            <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 18 }}>
-              ALLHERE
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Image
+          source={require("../assets/images/allhere.png")}
+          style={styles.logoChico}
+          resizeMode="contain"
+        />
+        <Text style={styles.subHeader}>
+          A donde vamos en {ciudad} - {paisReal}?
+        </Text>
+      </View>
+      {(origen || destino) && (
+        <View style={styles.cartelMapa}>
+          <Text style={styles.cartelTexto}>
+            🟢 Recogida: {origen || "Tu ubicacion"}
+          </Text>
+          <Text style={styles.cartelTexto}>
+            🔴 Destino: {destino || "Falta elegir"}{" "}
+            {distritoDestino ? `- ${distritoDestino}` : ""}
+          </Text>
+          {distancia > 0 && (
+            <Text style={styles.cartelTexto}>
+              📏 Ruta exacta: {distancia.toFixed(1)} km - S/ {precioEconomico}
             </Text>
-            <Text style={{ color: "#B0C4FF", fontSize: 10 }}>
-              LIMA - SURCO • Comité Surco
+          )}
+          {referenciaDestino ? (
+            <Text style={styles.cartelTexto}>
+              📍 Pin en: {referenciaDestino}
+            </Text>
+          ) : null}
+        </View>
+      )}
+      <MapView
+        ref={mapRef}
+        style={viajeActivo ? styles.mapaViaje : styles.mapa}
+        initialRegion={{
+          latitude: -12.0464,
+          longitude: -77.0428,
+          latitudeDelta: 0.05,
+          longitudeDelta: 0.05,
+        }}
+        showsUserLocation
+        showsMyLocationButton={false}
+      >
+        {origenCoord && (
+          <Marker coordinate={origenCoord} pinColor="#00C853">
+            <Callout>
+              <View style={{ width: 180 }}>
+                <Text style={{ fontWeight: "bold" }}>🟢 RECOGIDA</Text>
+                <Text>{origen}</Text>
+              </View>
+            </Callout>
+          </Marker>
+        )}
+        {destinoCoord && (
+          <>
+            <Marker coordinate={destinoCoord} pinColor="red">
+              <Callout>
+                <View style={{ width: 220 }}>
+                  <Text style={{ fontWeight: "bold" }}>
+                    🔴 DESTINO: {destino}
+                  </Text>
+                  <Text>Distrito: {distritoDestino}</Text>
+                  <Text>Pin en: {referenciaDestino}</Text>
+                </View>
+              </Callout>
+            </Marker>
+            <Circle
+              center={destinoCoord}
+              radius={200}
+              strokeColor="red"
+              fillColor="rgba(255,0,0,0.15)"
+            />
+          </>
+        )}
+        {ruta.length > 0 && (
+          <Polyline coordinates={ruta} strokeColor="#FFD700" strokeWidth={5} />
+        )}
+      </MapView>
+      <TouchableOpacity style={styles.botonGPS} onPress={irAMiUbicacion}>
+        <Text style={styles.botonGPSTexto}>Mi ubicacion</Text>
+      </TouchableOpacity>
+      {!viajeActivo ? (
+        <ScrollView
+          style={styles.panel}
+          contentContainerStyle={{ paddingBottom: 30 }}
+        >
+          <TouchableOpacity onPress={() => abrirFlotante("origen")}>
+            <View style={styles.inputFalso}>
+              <Text style={styles.textoInput} numberOfLines={1}>
+                Recogida: {origen || "Donde estas?"}
+              </Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => abrirFlotante("destino")}>
+            <View style={styles.inputFalso}>
+              <Text
+                style={[styles.textoInput, !destino && styles.placeholder]}
+                numberOfLines={1}
+              >
+                Destino: {destino || "A donde vas?"}{" "}
+                {distritoDestino ? `- ${distritoDestino}` : ""}
+              </Text>
+            </View>
+          </TouchableOpacity>
+          <View style={styles.cajaPrecioUsuario}>
+            <Text style={styles.precioUsuarioLabel}>
+              💰 TU PRECIO - ECONOMICO
+            </Text>
+            <Text style={styles.precioUsuario}>S/ {precioEconomico}</Text>
+            <Text style={styles.precioUsuarioSub}>
+              {distancia > 0
+                ? `${distancia.toFixed(1)} km - Paga el usuario`
+                : `Escribe destino para ver tu precio`}
             </Text>
           </View>
-          <View style={styles.contometro}>
-            <Text style={{ fontWeight: "bold", fontSize: 11 }}>
-              ⭐ {puntos}/1000
+          {destinoCoord && (
+            <View style={styles.cajaRefChica}>
+              <Text style={styles.textoRef}>📍 Destino:</Text>
+              <Text style={styles.textoRef2}>
+                {destino} - {distritoDestino}
+              </Text>
+              <Text style={styles.textoRef2}>Pin en: {referenciaDestino}</Text>
+            </View>
+          )}
+          <View style={styles.precios}>
+            <View style={styles.cajaPrecio}>
+              <Text style={styles.tPrecio}>Economico</Text>
+              <Text style={styles.precio}>S/ {precioEconomico}</Text>
+            </View>
+            <View style={styles.cajaPrecio}>
+              <Text style={styles.tPrecio}>Premium</Text>
+              <Text style={styles.precio}>S/ {precioPremium}</Text>
+            </View>
+            <View style={styles.cajaPrecio}>
+              <Text style={styles.tPrecio}>Moto</Text>
+              <Text style={styles.precio}>S/ {precioMoto}</Text>
+            </View>
+          </View>
+          <TouchableOpacity style={styles.boton} onPress={pedir}>
+            <Text style={styles.botonTexto}>PEDIR ALLHERE - OLJIER</Text>
+          </TouchableOpacity>
+          {destinoCoord && (
+            <TouchableOpacity
+              style={styles.botonVerDestino}
+              onPress={verDestinoEnMapa}
+            >
+              <Text style={styles.botonVerDestinoTexto}>
+                📍 VER RUTA EXACTA
+              </Text>
+            </TouchableOpacity>
+          )}
+        </ScrollView>
+      ) : (
+        <ScrollView style={styles.panelViaje}>
+          <Text style={styles.tituloViaje}>
+            Tu conductor viene - Arriba tu mapa 🗺️
+          </Text>
+          <View style={styles.cajaPrecioViaje}>
+            <Text style={styles.precioViajeLabel}>
+              💰 TU PRECIO - LO QUE PAGAS TÚ
             </Text>
-            <Text style={{ fontSize: 9, fontWeight: "bold" }}>
-              ●●●●●●●● 8H GRATIS
+            <Text style={styles.precioViaje}>S/ {precioEconomico}</Text>
+            <Text style={styles.distanciaViaje}>
+              {distancia.toFixed(1)} km - Economico
             </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 8,
+            }}
+          >
+            {conductor.foto ? (
+              <Image
+                source={conductor.foto}
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  borderWidth: 3,
+                  borderColor: "#FFD700",
+                }}
+              />
+            ) : (
+              <View
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 32,
+                  backgroundColor: "#FFD700",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderWidth: 3,
+                  borderColor: "#fff",
+                }}
+              >
+                <Text
+                  style={{ fontSize: 22, fontWeight: "bold", color: "#000" }}
+                >
+                  {conductor.iniciales}
+                </Text>
+              </View>
+            )}
+            <View style={{ marginLeft: 10 }}>
+              <Text style={styles.conductorNombre}>{conductor.nombre}</Text>
+              <Text style={{ color: "#FFD700", fontWeight: "bold" }}>
+                ⭐ 4.9 - 1,250 viajes
+              </Text>
+            </View>
+          </View>
+          <View style={styles.cajaAuto}>
             <View
               style={{
-                height: 6,
-                backgroundColor: "#fff",
-                borderRadius: 10,
-                marginTop: 3,
-                width: 90,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
               }}
             >
-              <View
-                style={{
-                  height: 6,
-                  backgroundColor: "#00AA00",
-                  borderRadius: 10,
-                  width: `${(puntos / 1000) * 100}%`,
-                }}
-              />
-            </View>
-          </View>
-        </View>
-        <View style={{ flexDirection: "row", margin: 8, gap: 5 }}>
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              vista === "conductor" && { backgroundColor: "#00D4FF" },
-            ]}
-            onPress={() => setVista("conductor")}
-          >
-            <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-              👤 CONDUCTOR
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              vista === "pasajero" && { backgroundColor: "#FFC800" },
-            ]}
-            onPress={() => setVista("pasajero")}
-          >
-            <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-              🚖 PASAJERO
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              vista === "admin" && { backgroundColor: "#FF6B00" },
-            ]}
-            onPress={() => setVista("admin")}
-          >
-            <Text style={{ fontWeight: "bold", fontSize: 12 }}>🛡️ ADMIN</Text>
-          </TouchableOpacity>
-        </View>
-
-        {vista === "conductor" && (
-          <>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>1. 📍 ¿DÓNDE ESTÁS?</Text>
-              <Text
-                style={{
-                  backgroundColor: "#E6FBFF",
-                  padding: 6,
-                  borderRadius: 8,
-                  marginTop: 6,
-                  fontSize: 12,
-                }}
-              >
-                📍 {ciudad} • Comité SURCO • S/ 8 • {categoria}
-              </Text>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                <TouchableOpacity
-                  style={[styles.btnLinea, { backgroundColor: "#00AA00" }]}
-                  onPress={() => {
-                    setEnLinea(true);
-                    sonar(audioUnMinuto);
-                  }}
-                >
-                  <Text style={{ color: "#fff", fontWeight: "bold" }}>
-                    🟢 EN LÍNEA
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.btnLinea, { backgroundColor: "#EEF2FF" }]}
-                  onPress={() => setEnLinea(false)}
-                >
-                  <Text style={{ fontWeight: "bold" }}>⚪ FUERA</Text>
-                </TouchableOpacity>
+              <View>
+                <Text style={styles.textoAuto}>
+                  {conductor.auto} - {conductor.tipoAuto}
+                </Text>
+                <Text style={styles.textoAuto}>Color: {conductor.color}</Text>
+                <Text style={styles.textoAuto}>Placa: {conductor.placa}</Text>
               </View>
-              <Text
-                style={{
-                  textAlign: "center",
-                  marginTop: 5,
-                  color: "#00AA00",
-                  fontSize: 12,
-                }}
-              >
-                {enLinea
-                  ? "🟢 En línea - Te llegan viajes"
-                  : "⚪ Fuera de línea"}
-              </Text>
-              {viajeActivo && (
-                <View
-                  style={{
-                    backgroundColor: "#E6FFEA",
-                    padding: 10,
-                    borderRadius: 10,
-                    marginTop: 8,
-                  }}
-                >
-                  <Text style={{ fontWeight: "bold" }}>
-                    🚖 VIAJE ACTIVO: {viajeActivo.estado}
-                  </Text>
-                  <Text>
-                    {viajeActivo.desde} → {viajeActivo.hasta} -{" "}
-                    {viajeActivo.distrito} • S/ {viajeActivo.precio}
-                  </Text>
-                </View>
-              )}
+              <AutoDibujo colorNombre={conductor.color} />
             </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>
-                2. 🗺️ MAPA - RUTA DEL USUARIO
+            <Text style={{ fontSize: 12, color: "#666", marginTop: 6 }}>
+              ✅ El auto que te recoge es este color - verifica antes de subir
+            </Text>
+          </View>
+          <Text style={styles.detalleViaje}>
+            De: {origen}
+            {"\n"}A: {destino} - {distritoDestino}
+          </Text>
+          <View style={styles.cajaRef}>
+            <Text style={styles.textoRef}>📍 DESTINO:</Text>
+            <Text style={styles.textoRef2}>
+              {destino} - {distritoDestino}
+            </Text>
+            <Text style={styles.textoRef2}>Pin en: {referenciaDestino}</Text>
+            <TouchableOpacity
+              style={styles.botonVerDestino}
+              onPress={verDestinoEnMapa}
+            >
+              <Text style={styles.botonVerDestinoTexto}>
+                VER PIN ROJO + RUTA
               </Text>
-              {/* AHORA EL MAPA CAMBIA SOLO SEGÚN EL VIAJE */}
-              <MapaRuta
-                desde={viajeActivo ? viajeActivo.desde : "C. La Habana"}
-                hasta={viajeActivo ? viajeActivo.hasta : "Esperando pedido..."}
-                distrito={viajeActivo ? viajeActivo.distrito : "Lima"}
-              />
-              <Text style={styles.calleVerde}>
-                🟢 Av. Benavides - Libre • 4 min
+            </TouchableOpacity>
+          </View>
+          <View style={styles.cajaJuego}>
+            <Text style={styles.tituloJuego}>
+              🎮 Oljier Game - {tituloNivel}
+            </Text>
+            <Text style={styles.subJuego}>
+              {nivel === 1
+                ? "Toca cualquier bola, 7 bolas para pasar"
+                : nivel === 2
+                  ? "Toca en orden O-L-J-I-E-R"
+                  : nivel === 3
+                    ? "Primero ALLHERE, luego OLJIER - 13 letras"
+                    : "Mueve tu auto azul con las flechas, busca A-L-L-H-E-R-E en orden"}
+            </Text>
+            <Text style={styles.recordJuego}>
+              ⭐ Tus puntos: {puntos} puntos
+            </Text>
+            <View style={styles.palabraArmada}>
+              <Text style={styles.letraALL}>ALL</Text>
+              <Text style={styles.letraHERE}>HERE</Text>
+              <Text style={styles.palabraTexto}> {palabraActual}</Text>
+            </View>
+            <Text style={styles.siguienteLetra}>
+              👆 Ahora toca:{" "}
+              <Text style={{ fontSize: 24, color: "#FFB300" }}>
+                {nivel === 4
+                  ? indicePacman < 7
+                    ? PALABRA_ALLHERE[indicePacman]
+                    : "¡LISTO!"
+                  : nivel === 1
+                    ? "CUALQUIER BOLA"
+                    : nivel === 2
+                      ? PALABRA_OLJIER[indiceActual]
+                      : [...PALABRA_ALLHERE, ...PALABRA_OLJIER][indiceActual] ||
+                        "¡LISTO!"}
               </Text>
-              <Text style={styles.calleVerde}>
-                🟢 Av. Caminos del Inca - Libre • 6 min
-              </Text>
-              <Text style={styles.calleAmarilla}>
-                🟡 Av. Primavera - Lento • 12 min
-              </Text>
-              <Text style={styles.calleRoja}>
-                🔴 Av. Javier Prado - ¡Tráfico! • 28 min
-              </Text>
+            </Text>
+            <View style={styles.filaJuego}>
+              <Text style={styles.puntosJuego}>Nivel: {nivel} / 4</Text>
+              <Text style={styles.tiempoJuego}>Tiempo: {tiempoJuego}s</Text>
+            </View>
+            {!jugando && mensajeJuego === "" && (
               <TouchableOpacity
-                style={{
-                  backgroundColor: "#0A0F2E",
-                  padding: 12,
-                  borderRadius: 10,
-                  marginTop: 8,
-                }}
-                onPress={abrirMapaReal}
+                style={styles.botonJuego}
+                onPress={() => iniciarJuego()}
               >
-                <Text
-                  style={{
-                    color: "#fff",
-                    fontWeight: "bold",
-                    textAlign: "center",
-                  }}
-                >
-                  🗺️ ABRIR EN GOOGLE MAPS REAL
+                <Text style={styles.botonJuegoTexto}>
+                  ▶ EMPEZAR NIVEL {nivel}
                 </Text>
               </TouchableOpacity>
-            </View>
-            <View style={styles.card}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                }}
-              >
-                <Text style={{ fontWeight: "bold" }}>
-                  3. 📩 USUARIOS PIDIENDO TAXI
-                </Text>
+            )}
+            {nivel !== 4 ? (
+              <View style={styles.pistaJuego}>
+                {letras.map((l) => (
+                  <TouchableOpacity
+                    key={l.id}
+                    onPress={() => tocarLetra(l.id)}
+                    style={[
+                      styles.letraMovil,
+                      {
+                        left: `${l.x}%`,
+                        top: l.y,
+                        backgroundColor: l.acertada ? "#E0E0E0" : l.color,
+                        opacity: l.acertada ? 0.3 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.letraTexto}>{l.letra}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : (
+              <View>
+                <View style={styles.laberinto}>
+                  {LABERINTO.map((fila, y) => (
+                    <View key={y} style={{ flexDirection: "row" }}>
+                      {fila.map((celda, x) => {
+                        const esAuto = posAuto.x === x && posAuto.y === y;
+                        const letraAqui = letrasPacman.find(
+                          (lp, idx) =>
+                            lp.x === x && lp.y === y && idx === indicePacman,
+                        );
+                        const letraYa = letrasPacman.find(
+                          (lp, idx) =>
+                            lp.x === x && lp.y === y && idx < indicePacman,
+                        );
+                        return (
+                          <View
+                            key={x}
+                            style={[
+                              styles.celda,
+                              {
+                                backgroundColor:
+                                  celda === 1 ? "#0A1A2F" : "#E3F2FD",
+                              },
+                            ]}
+                          >
+                            {esAuto && (
+                              <View style={styles.autoPacman}>
+                                <View style={styles.llantaPacman} />
+                                <Text
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: "bold",
+                                    color: "#fff",
+                                  }}
+                                >
+                                  🚗
+                                </Text>
+                                <View style={styles.llantaPacman} />
+                              </View>
+                            )}
+                            {!esAuto && letraAqui && (
+                              <View style={styles.letraPacman}>
+                                <Text
+                                  style={{ fontWeight: "bold", color: "#000" }}
+                                >
+                                  {letraAqui.letra}
+                                </Text>
+                              </View>
+                            )}
+                            {!esAuto && letraYa && (
+                              <Text style={{ color: "#aaa" }}>✓</Text>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.flechas}>
+                  <TouchableOpacity
+                    style={styles.flecha}
+                    onPress={() => moverPacman(0, -1)}
+                  >
+                    <Text style={styles.flechaTexto}>⬆️</Text>
+                  </TouchableOpacity>
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <TouchableOpacity
+                      style={styles.flecha}
+                      onPress={() => moverPacman(-1, 0)}
+                    >
+                      <Text style={styles.flechaTexto}>⬅️</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.flecha}
+                      onPress={() => moverPacman(1, 0)}
+                    >
+                      <Text style={styles.flechaTexto}>➡️</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.flecha}
+                    onPress={() => moverPacman(0, 1)}
+                  >
+                    <Text style={styles.flechaTexto}>⬇️</Text>
+                  </TouchableOpacity>
+                </View>
                 <Text
-                  style={{
-                    backgroundColor: "#FF4444",
-                    color: "#fff",
-                    padding: 4,
-                    borderRadius: 12,
-                    fontSize: 11,
-                  }}
+                  style={{ textAlign: "center", fontSize: 12, color: "#666" }}
                 >
-                  ⏰ {seg}s
+                  🚗 Auto azul, llantas amarillas - No choques con pared azul
                 </Text>
               </View>
-              {solicitudes.map((s, i) => (
-                <View
-                  key={i}
-                  style={{
-                    backgroundColor: s.nombre.includes("TÚ")
-                      ? "#FFF8D6"
-                      : "#EEF2FF",
-                    padding: 10,
-                    borderRadius: 12,
-                    marginTop: 8,
-                    borderWidth: s.nombre.includes("TÚ") ? 2 : 0,
-                    borderColor: "#FFC800",
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Text style={{ fontWeight: "bold" }}>👤 {s.nombre}</Text>
-                    <Text
-                      style={{
-                        fontWeight: "bold",
-                        fontSize: 18,
-                        color: "#00AA00",
-                      }}
-                    >
-                      S/ {s.precio}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 11 }}>{s.detalle}</Text>
-                  <Text style={{ fontSize: 12, marginTop: 4 }}>
-                    📍 {s.desde} → 🎯 {s.hasta} - {s.distrito}
-                  </Text>
-                  <Text style={{ fontSize: 11 }}>{s.km}</Text>
-                  <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                    <TouchableOpacity
-                      style={{
-                        flex: 2,
-                        backgroundColor: "#00AA00",
-                        padding: 10,
-                        borderRadius: 10,
-                      }}
-                      onPress={() =>
-                        aceptar(
-                          s.nombre,
-                          s.precio,
-                          s.desde,
-                          s.hasta,
-                          s.distrito,
-                        )
-                      }
-                    >
-                      <Text
-                        style={{
-                          color: "#fff",
-                          fontWeight: "bold",
-                          textAlign: "center",
-                        }}
-                      >
-                        ✅ ACEPTAR S/ {s.precio}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={{
-                        flex: 1,
-                        backgroundColor: "#fff",
-                        padding: 10,
-                        borderRadius: 10,
-                      }}
-                      onPress={() =>
-                        setSolicitudes((prev) =>
-                          prev.filter((_, idx) => idx !== i),
-                        )
-                      }
-                    >
-                      <Text style={{ fontWeight: "bold", textAlign: "center" }}>
-                        OMITIR
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-              {viajeActivo && viajeActivo.estado === "CONDUCTOR EN CAMINO" && (
+            )}
+            {mensajeJuego !== "" && (
+              <View>
+                <Text style={styles.mensajeJuego}>{mensajeJuego}</Text>
                 <TouchableOpacity
-                  style={{
-                    backgroundColor: "#FFC800",
-                    padding: 12,
-                    borderRadius: 10,
-                    marginTop: 8,
-                  }}
-                  onPress={faltaUnMinuto}
+                  style={styles.botonJuego}
+                  onPress={() => iniciarJuego(nivel)}
                 >
-                  <Text style={{ fontWeight: "bold", textAlign: "center" }}>
-                    ⏰ FALTA 1 MIN - AVISAR AL PASAJERO
-                  </Text>
+                  <Text style={styles.botonJuegoTexto}>🔄 JUGAR OTRA VEZ</Text>
                 </TouchableOpacity>
-              )}
-              {viajeActivo &&
-                (viajeActivo.estado.includes("EN CAMINO") ||
-                  viajeActivo.estado.includes("1 MINUTO")) && (
+                {nivel < 4 && (
                   <TouchableOpacity
-                    style={{
-                      backgroundColor: "#0A0F2E",
-                      padding: 12,
-                      borderRadius: 10,
-                      marginTop: 8,
-                    }}
-                    onPress={terminarViaje}
+                    style={[styles.botonJuego, { backgroundColor: "#FFD700" }]}
+                    onPress={() => iniciarJuego(nivel + 1)}
                   >
-                    <Text
-                      style={{
-                        color: "#fff",
-                        fontWeight: "bold",
-                        textAlign: "center",
-                      }}
-                    >
-                      🏁 LLEGAMOS - TERMINAR VIAJE
+                    <Text style={[styles.botonJuegoTexto, { color: "#000" }]}>
+                      ⏭️ SALTAR A NIVEL {nivel + 1}
                     </Text>
                   </TouchableOpacity>
                 )}
-              {viajeActivo && viajeActivo.estado.includes("LLEGASTE") && (
-                <View
+              </View>
+            )}
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+              {[1, 2, 3, 4].map((n) => (
+                <TouchableOpacity
+                  key={n}
+                  onPress={() => iniciarJuego(n)}
                   style={{
-                    backgroundColor: "#FFF8D6",
-                    padding: 10,
-                    borderRadius: 12,
-                    marginTop: 8,
+                    flex: 1,
+                    backgroundColor: nivel === n ? "#FFD700" : "#eee",
+                    padding: 8,
+                    borderRadius: 8,
                     alignItems: "center",
                   }}
                 >
-                  <Text style={{ fontWeight: "bold" }}>
-                    ⭐ CALIFICA AL PASAJERO
-                  </Text>
-                  <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <TouchableOpacity
-                        key={n}
-                        onPress={() => calificarPasajero(n)}
-                      >
-                        <Text style={{ fontSize: 32 }}>
-                          {n <= califPasajero ? "⭐" : "☆"}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-            <View style={styles.escritorio}>
-              <Text style={{ color: "#fff", fontWeight: "bold" }}>
-                4. 🖥️ MI ESCRITORIO
-              </Text>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.cajita,
-                    cajaActiva === "taxi" && styles.cajitaActiva,
-                  ]}
-                  onPress={subirAppTaxis}
-                >
-                  <Text style={{ fontSize: 22 }}>📂</Text>
-                  <Text style={{ color: "#fff", fontWeight: "bold" }}>
-                    app taxis
-                  </Text>
-                  <Text style={{ color: "#B0C4FF", fontSize: 10 }}>
-                    Toca para Examinar
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.cajita,
-                    { borderColor: "#FFC800" },
-                    cajaActiva === "monedero" && styles.cajitaActiva,
-                  ]}
-                  onPress={subirMonedero}
-                >
-                  <Text style={{ fontSize: 22 }}>💰</Text>
-                  <Text style={{ color: "#fff", fontWeight: "bold" }}>
-                    monedero
-                  </Text>
-                  <Text style={{ color: "#B0C4FF", fontSize: 10 }}>
-                    Toca para Examinar
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <View
-                style={{
-                  backgroundColor: "#fff",
-                  padding: 8,
-                  borderRadius: 10,
-                  marginTop: 8,
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: "bold" }}>
-                  📂 App Taxis:
-                </Text>
-                <Text style={{ fontSize: 11 }}>{archivoTaxis}</Text>
-                <Text
-                  style={{ fontSize: 11, fontWeight: "bold", marginTop: 6 }}
-                >
-                  💰 Monedero:
-                </Text>
-                <Text style={{ fontSize: 11 }}>{archivoMonedero}</Text>
-              </View>
-            </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>5. 💰 MI MONEDERO</Text>
-              <View
-                style={{
-                  backgroundColor: "#0A0F2E",
-                  padding: 12,
-                  borderRadius: 12,
-                  marginTop: 8,
-                  alignItems: "center",
-                }}
-              >
-                <Text style={{ color: "#fff", fontSize: 11 }}>
-                  Tu saldo ahora
-                </Text>
-                <Text
-                  style={{ color: "#fff", fontWeight: "bold", fontSize: 28 }}
-                >
-                  S/ {saldo.toFixed(2)}
-                </Text>
-                <Text style={{ color: "#fff", fontSize: 11 }}>
-                  Hoy S/ {gananciaHoy} • {viajesHoy} viajes • Comisión 0%
-                </Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                <TouchableOpacity
-                  style={[styles.btnRecarga, { backgroundColor: "#7A00FF" }]}
-                  onPress={() => recargar(20, "Yape")}
-                >
-                  <Text
-                    style={{
-                      color: "#fff",
-                      fontWeight: "bold",
-                      textAlign: "center",
-                    }}
-                  >
-                    💜 Yape{"\n"}S/ 20
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.btnRecarga, { backgroundColor: "#00AA00" }]}
-                  onPress={() => recargar(50, "Plin")}
-                >
-                  <Text
-                    style={{
-                      color: "#fff",
-                      fontWeight: "bold",
-                      textAlign: "center",
-                    }}
-                  >
-                    💚 Plin{"\n"}S/ 50
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.btnRecarga, { backgroundColor: "#0A0F2E" }]}
-                  onPress={() => recargar(100, "Wise")}
-                >
-                  <Text
-                    style={{
-                      color: "#fff",
-                      fontWeight: "bold",
-                      textAlign: "center",
-                    }}
-                  >
-                    🌍 Wise{"\n"}S/ 100
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <Text
-                style={{
-                  textAlign: "center",
-                  color: "#00AA00",
-                  fontSize: 12,
-                  marginTop: 6,
-                  fontWeight: "bold",
-                }}
-              >
-                {msgRecarga}
-              </Text>
-            </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>6. 🔄 RENOVAR DATOS</Text>
-              <Text style={{ fontSize: 11, color: "#666" }}>
-                Te falta: {plazo}
-              </Text>
-              <Text style={{ marginTop: 8 }}>Categoría: {categoria}</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  const v = !chk1;
-                  setChk1(v);
-                  revisarCategoria(v, chk2, chk3);
-                }}
-              >
-                <Text style={{ marginTop: 6 }}>
-                  🚨 Infracciones {chk1 ? "✅" : "⬜"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  const v = !chk2;
-                  setChk2(v);
-                  revisarCategoria(chk1, v, chk3);
-                }}
-              >
-                <Text style={{ marginTop: 4 }}>
-                  🚗 Carro deteriorado {chk2 ? "✅" : "⬜"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  const v = !chk3;
-                  setChk3(v);
-                  revisarCategoria(chk1, chk2, v);
-                }}
-              >
-                <Text style={{ marginTop: 4 }}>
-                  📄 Papeles vencidos {chk3 ? "✅" : "⬜"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-
-        {vista === "pasajero" && (
-          <>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>
-                🚖 PASAJERO - PIDE TU TAXI
-              </Text>
-              <Text style={{ fontSize: 12, marginTop: 6 }}>
-                ¿A dónde vas? - Toca una dirección con su distrito
-              </Text>
-              <TextInput
-                placeholder="Escribe tu destino... Ej: La Molina"
-                value={destino}
-                onChangeText={buscarDirecciones}
-                style={{
-                  backgroundColor: "#EEF2FF",
-                  padding: 12,
-                  borderRadius: 10,
-                  marginTop: 6,
-                }}
-              />
-              {/* 1 - TODAS LAS DIRECCIONES CON DISTRITO */}
-              {resultados.map((item: any, i: number) => (
-                <TouchableOpacity
-                  key={i}
-                  style={{
-                    backgroundColor: "#fff",
-                    padding: 10,
-                    borderBottomWidth: 1,
-                    borderBottomColor: "#eee",
-                  }}
-                  onPress={() => {
-                    setDestino(item.display_name.split(",")[0]);
-                    setDistritoDestino(sacarDistrito(item));
-                    setResultados([]);
-                  }}
-                >
-                  <Text style={{ fontWeight: "bold", fontSize: 15 }}>
-                    {item.display_name.split(",")[0]}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: "#666" }}>
-                    {item.display_name}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      color: "#007AFF",
-                      fontWeight: "bold",
-                    }}
-                  >
-                    📍 Distrito: {sacarDistrito(item)} - Toca para elegir
+                  <Text style={{ fontWeight: "bold", fontSize: 12 }}>
+                    NIVEL {n}
                   </Text>
                 </TouchableOpacity>
               ))}
-              <View
-                style={{
-                  backgroundColor: "#EEF2FF",
-                  padding: 10,
-                  borderRadius: 10,
-                  marginTop: 6,
-                }}
-              >
-                <Text>📍 Desde: C. La Habana</Text>
-                <Text style={{ marginTop: 4 }}>
-                  🎯 Hasta: {destino || "Larcomar - Miraflores"} -{" "}
-                  {distritoDestino}
-                </Text>
-              </View>
-              {/* 2 - MAPA RUTA CURVA EN PASAJERO */}
-              <MapaRuta
-                desde="C. La Habana"
-                hasta={destino || "Larcomar"}
-                distrito={distritoDestino}
-              />
-              {/* 4 - CASILLA PRECIO USUARIO */}
-              <Text style={{ fontWeight: "bold", marginTop: 6 }}>
-                💰 ¿Cuánto quieres pagar?
-              </Text>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  marginTop: 6,
-                }}
-              >
-                <Text style={{ fontSize: 20, fontWeight: "bold" }}>S/</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.botonCompartir}
+            onPress={compartirRuta}
+          >
+            <Text style={styles.botonCompartirTexto}>COMPARTIR MI RUTA</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.botonCalificar}
+            onPress={terminarYCalificar}
+          >
+            <Text style={styles.botonCalificarTexto}>
+              ⭐ YA LLEGUE - CALIFICAR TAXI
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.botonCancelar}
+            onPress={cancelarViaje}
+          >
+            <Text style={styles.botonCancelarTexto}>✖ CANCELAR VIAJE</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
+      <Modal visible={flotante} transparent animationType="slide">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.fondoFlotante}
+        >
+          <View style={styles.cajaFlotante}>
+            <Text style={styles.tituloFlotante}>
+              {editando === "origen" ? "Donde te recogen?" : "A donde vas?"}
+            </Text>
+            <Text style={{ color: "#FFD700", marginBottom: 8 }}>
+              ⚠️ TOCA una opción - verifica que diga Av. La Molina, no Las
+              Laderas
+            </Text>
+            {editando === "origen" ? (
+              <>
                 <TextInput
-                  value={precioUsuario}
-                  onChangeText={setPrecioUsuario}
-                  keyboardType="numeric"
-                  placeholder="15"
-                  style={{
-                    backgroundColor: "#FFF8D6",
-                    padding: 12,
-                    borderRadius: 10,
-                    flex: 1,
-                    fontSize: 18,
-                    fontWeight: "bold",
-                  }}
+                  style={styles.inputReal}
+                  autoFocus
+                  autoCorrect={false}
+                  placeholder={`Ej: Cualquier calle de ${ciudad}`}
+                  placeholderTextColor="#888"
+                  value={origen}
+                  onChangeText={(t) => buscarSugerencias(t, true)}
                 />
-                <Text style={{ fontSize: 12, color: "#666" }}>
-                  Tú pones{"\n"}el precio
-                </Text>
-              </View>
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
-                {["12", "15", "18", "20"].map((p) => (
+                {origen.trim().length < 2 &&
+                  historial.map((h: any) => (
+                    <TouchableOpacity
+                      key={h.texto}
+                      onPress={() =>
+                        elegirOrigen({
+                          lat: h.lat,
+                          lon: h.lon,
+                          nombre: h.texto,
+                          distrito: h.distrito,
+                        })
+                      }
+                      style={styles.sugerenciaHist}
+                    >
+                      <Text numberOfLines={1}>
+                        🕒 {h.texto} - {h.distrito}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                {sugerenciasOrigen.map((item: any) => (
                   <TouchableOpacity
-                    key={p}
-                    onPress={() => setPrecioUsuario(p)}
-                    style={{
-                      flex: 1,
-                      backgroundColor:
-                        precioUsuario === p ? "#00D4FF" : "#EEF2FF",
-                      padding: 8,
-                      borderRadius: 20,
-                      alignItems: "center",
-                    }}
+                    key={item.place_id}
+                    onPress={() => elegirOrigen(item)}
+                    style={styles.sugerencia}
                   >
-                    <Text style={{ fontWeight: "bold" }}>S/ {p}</Text>
+                    <Text style={{ fontWeight: "bold" }}>{item.nombre}</Text>
+                    <Text style={{ fontSize: 12, color: "#666" }}>
+                      Distrito: {item.distrito}
+                    </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-              {viajeActivo && (
+              </>
+            ) : (
+              <>
+                <TextInput
+                  style={styles.inputReal}
+                  autoFocus
+                  autoCorrect={false}
+                  placeholder={`Ej: Ucal`}
+                  placeholderTextColor="#888"
+                  value={destino}
+                  onChangeText={(t) => buscarSugerencias(t, false)}
+                />
+                {destino.trim().length < 2 &&
+                  historial.map((h: any) => (
+                    <TouchableOpacity
+                      key={h.texto}
+                      onPress={() =>
+                        elegirDestino({
+                          lat: h.lat,
+                          lon: h.lon,
+                          nombre: h.texto,
+                          distrito: h.distrito,
+                        })
+                      }
+                      style={styles.sugerenciaHist}
+                    >
+                      <Text numberOfLines={1}>
+                        🕒 {h.texto} - {h.distrito}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                {sugerencias.map((item: any) => (
+                  <TouchableOpacity
+                    key={item.place_id}
+                    onPress={() => elegirDestino(item)}
+                    style={styles.sugerencia}
+                  >
+                    <Text style={{ fontWeight: "bold" }}>{item.nombre}</Text>
+                    <Text style={{ fontSize: 12, color: "#666" }}>
+                      {item.display_name || `Distrito: ${item.distrito}`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+            <TouchableOpacity
+              style={styles.botonListo}
+              onPress={cerrarFlotante}
+            >
+              <Text style={styles.botonListoTexto}>LISTO - VER EN MAPA</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+      <Modal visible={mostrarCalificacion} transparent animationType="fade">
+        <View style={styles.fondoModal}>
+          <View style={styles.cajaModal}>
+            <Text style={styles.tituloModal}>⭐ Califica a tu taxi</Text>
+            <View style={{ alignItems: "center", marginBottom: 8 }}>
+              {conductor.foto ? (
+                <Image
+                  source={conductor.foto}
+                  style={{
+                    width: 70,
+                    height: 70,
+                    borderRadius: 35,
+                    borderWidth: 3,
+                    borderColor: "#FFD700",
+                  }}
+                />
+              ) : (
                 <View
                   style={{
-                    backgroundColor: "#E6FFEA",
-                    padding: 10,
-                    borderRadius: 10,
-                    marginTop: 8,
+                    width: 70,
+                    height: 70,
+                    borderRadius: 35,
+                    backgroundColor: "#FFD700",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontWeight: "bold" }}>
-                    ✅ {viajeActivo.estado}
-                  </Text>
-                  <Text>
-                    {viajeActivo.desde} → {viajeActivo.hasta} -{" "}
-                    {viajeActivo.distrito} • S/ {viajeActivo.precio}
+                  <Text style={{ fontSize: 24, fontWeight: "bold" }}>
+                    {conductor.iniciales}
                   </Text>
                 </View>
               )}
-              <TouchableOpacity
-                style={{
-                  backgroundColor: "#00AA00",
-                  padding: 12,
-                  borderRadius: 10,
-                  marginTop: 8,
-                }}
-                onPress={pedirTaxi}
-              >
-                <Text
-                  style={{
-                    color: "#fff",
-                    fontWeight: "bold",
-                    textAlign: "center",
-                  }}
-                >
-                  🚖 PEDIR TAXI - S/ {precioUsuario || "15"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.btnGris}
-                onPress={() => sonar(audioUnMinuto)}
-              >
-                <Text style={{ fontWeight: "bold", fontSize: 12 }}>
-                  🔊 ESPERA - Tu taxi viene en 1 min
-                </Text>
-              </TouchableOpacity>
             </View>
-            <View style={[styles.card, { backgroundColor: "#7A00FF" }]}>
-              <Text style={{ fontWeight: "bold", color: "#fff" }}>
-                🎬 MIENTRAS ESPERAS - OLJIER
-              </Text>
-              <Text style={{ color: "#fff", fontSize: 12, marginTop: 4 }}>
-                🚗 ESQUIVA LOS BACHES - Toca ▶️ JUGAR y mueve con ◀️ ▶️
-              </Text>
-              <JuegoCarrito />
-              <View
-                style={{
-                  width: "100%",
-                  height: 220,
-                  borderRadius: 12,
-                  marginVertical: 8,
-                  backgroundColor: "#FFF9C4",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  overflow: "hidden",
-                }}
-              >
-                <Text style={{ fontWeight: "bold", fontSize: 16 }}>
-                  🪙 OLJIER GAMES - Atrapa la Moneda
-                </Text>
-                <Text style={{ marginTop: 4 }}>
-                  Puntos: {puntosJuego} | Tiempo: {tiempoJuego}s
-                </Text>
-                {!jugando ? (
-                  <TouchableOpacity
-                    onPress={empezarJuego}
-                    style={{
-                      backgroundColor: "#FF6B00",
-                      padding: 12,
-                      borderRadius: 10,
-                      marginTop: 20,
-                    }}
-                  >
-                    <Text style={{ color: "#fff", fontWeight: "bold" }}>
-                      {puntosJuego > 0
-                        ? `¡OTRA VEZ! Hiciste ${puntosJuego}`
-                        : "▶️ ¡JUGAR!"}
-                    </Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    onPress={atraparMoneda}
-                    style={{
-                      position: "absolute",
-                      top: posMoneda.top,
-                      left: posMoneda.left,
-                    }}
-                  >
-                    <Text style={{ fontSize: 45 }}>🪙</Text>
-                  </TouchableOpacity>
-                )}
-                <Text style={{ fontSize: 11, position: "absolute", bottom: 8 }}>
-                  Toca la moneda, pasajero ¡Diviértete en el taxi!
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={{
-                  backgroundColor: "#FFC800",
-                  padding: 12,
-                  borderRadius: 10,
-                }}
-                onPress={() => sonar(audioMientras)}
-              >
-                <Text style={{ fontWeight: "bold", textAlign: "center" }}>
-                  ▶️ VER OLJIER
-                </Text>
-              </TouchableOpacity>
+            <Text
+              style={{
+                textAlign: "center",
+                marginBottom: 5,
+                fontWeight: "bold",
+              }}
+            >
+              {conductor.nombre} - {conductor.auto} {conductor.placa} -{" "}
+              {conductor.color}
+            </Text>
+            <Text
+              style={{
+                textAlign: "center",
+                marginBottom: 5,
+                fontWeight: "bold",
+              }}
+            >
+              Pagaste: S/ {precioEconomico}
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "center",
+                marginBottom: 10,
+              }}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <TouchableOpacity key={n} onPress={() => setEstrellas(n)}>
+                  <Text style={{ fontSize: 42 }}>
+                    {n <= estrellas ? "⭐" : "☆"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>
-                ⭐ CALIFICA A TU CONDUCTOR
-              </Text>
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 6,
-                  marginTop: 8,
-                  justifyContent: "center",
-                }}
-              >
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <TouchableOpacity
-                    key={n}
-                    onPress={() => {
-                      setCalifPasajero(n);
-                      sonar(audioFelicidades);
-                    }}
-                  >
-                    <Text style={{ fontSize: 32 }}>
-                      {n <= califPasajero ? "⭐" : "☆"}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </>
-        )}
-
-        {vista === "admin" && (
-          <>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold", fontSize: 16 }}>
-                🛡️ ADMIN GENERAL - AUTOMÁTICO
-              </Text>
-              <Text style={{ marginTop: 6 }}>
-                📊 Hoy: S/ {gananciaHoy + 4605} • {viajesHoy + 120} Viajes • 42
-                Choferes • 96 Pasajeros
-              </Text>
-            </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>👤 CONDUCTORES</Text>
-              <Text style={{ marginTop: 6, fontSize: 12 }}>
-                42 conductores • 38 en línea 🟢 • 4 fuera ⚪
-              </Text>
-              <Text style={{ fontSize: 12 }}>
-                • Carlos - PREMIUM - S/ {saldo.toFixed(0)} - ⭐ 4.9 -{" "}
-                {viajesHoy} viajes hoy
-              </Text>
-              <Text style={{ fontSize: 12 }}>
-                • Ana - PREMIUM - S/ 180 - ⭐ 4.8
-              </Text>
-              <Text style={{ fontSize: 12 }}>
-                • Luis - EN REVISIÓN - Papeles vencidos - {categoria}
-              </Text>
-            </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>💰 MONEDERO GENERAL</Text>
-              <Text style={{ marginTop: 6 }}>
-                Total: S/ {12450 + gananciaHoy} • Yape: S/ 5,200 • Plin: S/
-                4,100 • Wise: S/ 3,150
-              </Text>
-            </View>
-            <View style={styles.card}>
-              <Text style={{ fontWeight: "bold" }}>🚖 VIAJE ACTIVO AHORA</Text>
-              <Text style={{ marginTop: 6 }}>
-                {viajeActivo
-                  ? `${viajeActivo.desde} → ${viajeActivo.hasta} - ${viajeActivo.distrito} • S/ ${viajeActivo.precio} • ${viajeActivo.estado}`
-                  : "Sin viaje activo - Esperando pedidos..."}
-              </Text>
-            </View>
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+            <Text
+              style={{
+                textAlign: "center",
+                marginBottom: 10,
+                fontWeight: "bold",
+              }}
+            >
+              {estrellas} estrellas
+            </Text>
+            <TextInput
+              style={styles.inputComentario}
+              placeholder="Escribe un comentario..."
+              placeholderTextColor="#888"
+              value={comentario}
+              onChangeText={setComentario}
+              multiline
+            />
+            <TouchableOpacity
+              style={styles.botonListo}
+              onPress={enviarCalificacion}
+            >
+              <Text style={styles.botonListoTexto}>ENVIAR CALIFICACIÓN</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 const styles = StyleSheet.create({
-  prendido: {
+  inicio: {
     flex: 1,
-    backgroundColor: "#0A0F2E",
+    backgroundColor: "#0A1A2F",
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    paddingTop: 50,
   },
-  tituloPrendido: {
-    color: "#fff",
-    fontSize: 32,
-    fontWeight: "bold",
-    marginTop: 10,
-  },
-  btnPrender: {
-    backgroundColor: "#00D4FF",
+  logoReal: { width: 320, height: 320, borderRadius: 30 },
+  logoChico: { width: 130, height: 65 },
+  botonEntrar: {
+    backgroundColor: "#FFD700",
     padding: 16,
-    borderRadius: 30,
-    marginTop: 20,
-  },
-  top: {
-    backgroundColor: "#0A0F2E",
-    padding: 12,
-    paddingTop: 20,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  contometro: {
-    backgroundColor: "#FFC800",
-    padding: 8,
     borderRadius: 14,
+    marginTop: 20,
+    width: "100%",
     alignItems: "center",
-    minWidth: 110,
   },
-  tab: {
-    flex: 1,
+  botonEntrarTexto: { fontWeight: "bold", fontSize: 18, color: "#000" },
+  container: { flex: 1, backgroundColor: "#0A1A2F" },
+  header: {
+    paddingTop: 40,
+    paddingHorizontal: 15,
+    paddingBottom: 5,
+    backgroundColor: "#0A1A2F",
+  },
+  subHeader: { color: "#ccc", fontSize: 13, marginTop: 2, marginBottom: 8 },
+  cartelMapa: {
+    backgroundColor: "#fff",
     padding: 10,
+    marginHorizontal: 10,
+    marginBottom: 6,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#FFD700",
+  },
+  cartelTexto: { fontSize: 13, fontWeight: "bold", color: "#000" },
+  mapa: { flex: 1 },
+  mapaViaje: { height: 260, width: "100%" },
+  botonGPS: {
+    position: "absolute",
+    top: 190,
+    right: 12,
+    backgroundColor: "#fff",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: 20,
-    backgroundColor: "#EEF2FF",
+    elevation: 5,
+  },
+  botonGPSTexto: { fontWeight: "bold", fontSize: 13 },
+  panel: {
+    backgroundColor: "#0A1A2F",
+    padding: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
+    maxHeight: 380,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  inputFalso: {
+    backgroundColor: "#fff",
+    padding: 13,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  textoInput: { fontSize: 15, color: "#000" },
+  placeholder: { color: "#888" },
+  distanciaPanel: {
+    color: "#FFD700",
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 6,
+    fontWeight: "bold",
+  },
+  cajaPrecioUsuario: {
+    backgroundColor: "#FFD700",
+    borderRadius: 12,
+    padding: 12,
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  precioUsuarioLabel: { fontWeight: "bold", fontSize: 12, color: "#000" },
+  precioUsuario: { fontWeight: "bold", fontSize: 30, color: "#000" },
+  precioUsuarioSub: { fontSize: 12, color: "#000" },
+  precios: { flexDirection: "row", gap: 8, padding: 2 },
+  cajaPrecio: {
+    flex: 1,
+    backgroundColor: "#fff",
+    padding: 8,
+    borderRadius: 10,
     alignItems: "center",
   },
-  card: { backgroundColor: "#fff", margin: 8, borderRadius: 16, padding: 12 },
-  calleVerde: {
-    backgroundColor: "#E6FFEA",
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 4,
-    fontSize: 12,
+  tPrecio: { fontSize: 12, color: "#666" },
+  precio: { fontSize: 16, fontWeight: "bold", color: "#000" },
+  boton: {
+    backgroundColor: "#FFD700",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 8,
   },
-  calleAmarilla: {
-    backgroundColor: "#FFF8D6",
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 4,
-    fontSize: 12,
+  botonTexto: { fontWeight: "bold", fontSize: 16, color: "#000" },
+  botonVerDestino: {
+    backgroundColor: "#fff",
+    padding: 11,
+    borderRadius: 10,
+    alignItems: "center",
+    marginTop: 8,
   },
-  calleRoja: {
-    backgroundColor: "#FFF0F0",
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 4,
-    fontSize: 12,
+  botonVerDestinoTexto: { fontWeight: "bold", color: "#000", fontSize: 13 },
+  fondoModal: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    padding: 20,
   },
-  btnLinea: { flex: 1, padding: 10, borderRadius: 10, alignItems: "center" },
-  btnGris: {
-    backgroundColor: "#EEF2FF",
+  cajaModal: { backgroundColor: "#fff", borderRadius: 15, padding: 15 },
+  tituloModal: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  inputComentario: {
+    backgroundColor: "#f0f0f0",
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 12,
+    minHeight: 60,
+    color: "#000",
+  },
+  fondoFlotante: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  cajaFlotante: {
+    backgroundColor: "#0A1A2F",
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  tituloFlotante: {
+    color: "#fff",
+    fontSize: 19,
+    fontWeight: "bold",
+    marginBottom: 10,
+  },
+  inputReal: {
+    backgroundColor: "#fff",
+    color: "#000",
+    padding: 14,
+    borderRadius: 12,
+    fontSize: 16,
+    marginBottom: 8,
+  },
+  sugerencia: {
+    backgroundColor: "#fff",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 5,
+  },
+  sugerenciaHist: {
+    backgroundColor: "#FFF8DC",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 5,
+    borderWidth: 1,
+    borderColor: "#FFD700",
+  },
+  botonListo: {
+    backgroundColor: "#FFD700",
+    padding: 14,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  botonListoTexto: { fontWeight: "bold", fontSize: 16, color: "#000" },
+  panelViaje: {
+    flex: 1,
+    backgroundColor: "#0A1A2F",
+    padding: 14,
+    paddingBottom: 28,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  tituloViaje: {
+    color: "#FFD700",
+    fontSize: 15,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  conductorNombre: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  detalleViaje: {
+    color: "#fff",
+    textAlign: "center",
+    marginBottom: 10,
+    lineHeight: 20,
+  },
+  botonCompartir: {
+    backgroundColor: "#fff",
+    padding: 13,
+    borderRadius: 12,
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  botonCompartirTexto: { fontWeight: "bold", color: "#000" },
+  botonCalificar: {
+    backgroundColor: "#FFD700",
+    padding: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  botonCalificarTexto: { fontWeight: "bold", color: "#000", fontSize: 15 },
+  botonCancelar: {
+    backgroundColor: "#FF3B30",
+    padding: 14,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  botonCancelarTexto: { fontWeight: "bold", color: "#fff", fontSize: 15 },
+  cajaPrecioViaje: {
+    backgroundColor: "#FFD700",
+    borderRadius: 12,
+    padding: 12,
+    alignItems: "center",
+    marginVertical: 10,
+  },
+  precioViajeLabel: { fontWeight: "bold", fontSize: 12, color: "#000" },
+  precioViaje: { fontWeight: "bold", fontSize: 28, color: "#000" },
+  distanciaViaje: { fontSize: 13, color: "#000" },
+  cajaAuto: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+  },
+  textoAuto: {
+    fontSize: 15,
+    color: "#000",
+    fontWeight: "bold",
+    marginBottom: 2,
+  },
+  cajaRef: {
+    backgroundColor: "#E3F2FD",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: "#00E5FF",
+  },
+  cajaRefChica: {
+    backgroundColor: "#E3F2FD",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 8,
+  },
+  textoRef: { fontWeight: "bold", fontSize: 13, color: "#000" },
+  textoRef2: { fontSize: 14, color: "#000", marginVertical: 2 },
+  cajaJuego: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 3,
+    borderColor: "#FFD700",
+  },
+  tituloJuego: {
+    fontSize: 15,
+    fontWeight: "bold",
+    color: "#000",
+    textAlign: "center",
+  },
+  subJuego: {
+    fontSize: 12,
+    color: "#666",
+    textAlign: "center",
+    marginVertical: 5,
+  },
+  recordJuego: {
+    fontSize: 13,
+    fontWeight: "bold",
+    color: "#000",
+    textAlign: "center",
+  },
+  palabraArmada: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#0A1A2F",
     padding: 10,
     borderRadius: 10,
-    marginTop: 6,
+    marginVertical: 6,
+  },
+  letraALL: { color: "#FFD700", fontWeight: "bold", fontSize: 20 },
+  letraHERE: { color: "#00E5FF", fontWeight: "bold", fontSize: 20 },
+  palabraTexto: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  siguienteLetra: {
+    textAlign: "center",
+    fontWeight: "bold",
+    color: "#000",
+    marginVertical: 4,
+  },
+  filaJuego: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginVertical: 5,
+  },
+  puntosJuego: { fontWeight: "bold", fontSize: 16, color: "#000" },
+  tiempoJuego: { fontWeight: "bold", fontSize: 16, color: "red" },
+  botonJuego: {
+    backgroundColor: "#00E5FF",
+    padding: 12,
+    borderRadius: 10,
     alignItems: "center",
+    marginTop: 5,
   },
-  btnPrecio: {
-    flex: 1,
-    backgroundColor: "#EEF2FF",
-    padding: 9,
-    borderRadius: 20,
+  botonJuegoTexto: { fontWeight: "bold", color: "#fff", fontSize: 15 },
+  pistaJuego: {
+    backgroundColor: "#E3F2FD",
+    height: 210,
+    borderRadius: 10,
+    position: "relative",
+    overflow: "hidden",
+    marginTop: 5,
+  },
+  letraMovil: {
+    position: "absolute",
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: "center",
-  },
-  escritorio: {
-    backgroundColor: "#0A0F2E",
-    padding: 10,
-    borderRadius: 16,
-    margin: 8,
-  },
-  cajita: {
-    flex: 1,
+    justifyContent: "center",
     borderWidth: 2,
-    borderColor: "#00D4FF",
-    borderStyle: "dashed",
-    borderRadius: 12,
-    padding: 10,
+    borderColor: "#000",
+    elevation: 5,
+  },
+  letraTexto: { color: "#fff", fontWeight: "bold", fontSize: 22 },
+  mensajeJuego: {
+    textAlign: "center",
+    fontWeight: "bold",
+    fontSize: 15,
+    color: "#000",
+    marginVertical: 8,
+  },
+  laberinto: {
+    backgroundColor: "#0A1A2F",
+    padding: 6,
+    borderRadius: 10,
+    marginTop: 5,
+    alignSelf: "center",
+  },
+  celda: {
+    width: 28,
+    height: 28,
     alignItems: "center",
-    backgroundColor: "#1A2145",
+    justifyContent: "center",
+    borderWidth: 0.5,
+    borderColor: "#ccc",
   },
-  cajitaActiva: {
-    borderStyle: "solid",
-    borderWidth: 3,
-    backgroundColor: "#22306B",
+  autoPacman: {
+    width: 24,
+    height: 18,
+    backgroundColor: "#1976D2",
+    borderRadius: 4,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#000",
   },
-  btnRecarga: { flex: 1, padding: 10, borderRadius: 10 },
+  llantaPacman: {
+    width: 6,
+    height: 6,
+    backgroundColor: "#FFD700",
+    borderRadius: 3,
+    position: "absolute",
+    bottom: -2,
+    left: 2,
+  },
+  letraPacman: {
+    width: 22,
+    height: 22,
+    backgroundColor: "#FFD700",
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#000",
+  },
+  flechas: { alignItems: "center", marginTop: 8, gap: 6 },
+  flecha: {
+    backgroundColor: "#0A1A2F",
+    width: 56,
+    height: 44,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flechaTexto: { fontSize: 22 },
 });

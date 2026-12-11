@@ -1,15 +1,20 @@
 {
   "expo": {
-    "name": "AllHere Pro",
-    "slug": "allhere-limpio",
+    "name": "ALLHERE",
+    "slug": "allhere",
     "version": "1.0.0",
+    "orientation": "portrait",
     "icon": "./assets/images/allhere.png",
+    "scheme": "allhere",
+    "userInterfaceStyle": "light",
     "splash": {
       "image": "./assets/images/allhere.png",
       "resizeMode": "contain",
       "backgroundColor": "#0A0F2E"
     },
-    "ios": { "icon": "./assets/images/allhere.png" },
+    "ios": {
+      "icon": "./assets/images/allhere.png"
+    },
     "android": {
       "package": "com.felix.allhere",
       "icon": "./assets/images/allhere.png",
@@ -17,6 +22,10 @@
         "foregroundImage": "./assets/images/allhere.png",
         "backgroundColor": "#0A0F2E"
       }
-    }
+    },
+    "updates": {
+      "enabled": false
+    },
+    "plugins": ["expo-audio"]
   }
 }
